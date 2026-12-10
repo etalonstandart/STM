@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#d78c97">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Фотоотчёты">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./icon.png">
+  <title>Фотоотчёты — Население и Коммерция</title>
+  <style>
+    :root { --mode-accent:#d78c97; --mode-dark:#824752; --mode-pale:#fff4f6; --mode-border:#e8bdc4; color-scheme:light; }
+    * { box-sizing:border-box; }
+    html,body { width:100%; height:100%; margin:0; overflow:hidden; background:var(--mode-pale); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; -webkit-tap-highlight-color:transparent; }
+    body { height:100vh; height:100dvh; display:flex; flex-direction:column; }
+    #moduleStage { position:relative; flex:1 1 auto; min-height:0; width:100%; overflow:hidden; background:var(--mode-pale); }
+    .module-frame { position:absolute; inset:0; width:100%; height:100%; border:0; display:block; background:var(--mode-pale); }
+    .module-frame[hidden] { display:none; }
+    .modeDock { position:relative; z-index:20; flex:0 0 auto; min-height:58px; padding:7px 12px calc(7px + env(safe-area-inset-bottom)); display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,.96); border-top:1px solid rgba(30,41,59,.08); box-shadow:0 -3px 14px rgba(15,23,42,.05); }
+    .modeDockInner { position:relative; display:flex; justify-content:center; width:min(100%,340px); }
+    #modeTrigger { width:auto; min-width:178px; max-width:min(240px,calc(100vw - 32px)); min-height:40px; border:1px solid var(--mode-border); border-radius:999px; padding:8px 14px; background:var(--mode-pale); color:var(--mode-dark); font-size:14px; font-weight:650; display:inline-flex; align-items:center; justify-content:center; gap:9px; box-shadow:0 2px 6px rgba(15,23,42,.06); cursor:pointer; touch-action:manipulation; }
+    #modeTrigger:active { transform:scale(.98); }
+    .modeDot,.optionDot { width:9px; height:9px; flex:0 0 9px; border-radius:50%; background:var(--mode-accent); }
+    .modeChevron { font-size:11px; opacity:.72; margin-left:2px; }
+    #modeMenu { position:absolute; bottom:calc(100% + 9px); left:50%; transform:translateX(-50%); width:min(236px,calc(100vw - 36px)); padding:6px; background:#fff; border:1px solid rgba(30,41,59,.10); border-radius:16px; box-shadow:0 10px 32px rgba(15,23,42,.17); display:grid; gap:5px; }
+    #modeMenu[hidden] { display:none; }
+    .modeOption { min-height:42px; width:100%; border:1px solid transparent; border-radius:11px; background:#fff; display:flex; align-items:center; justify-content:flex-start; gap:10px; padding:8px 10px; color:#334155; font-size:14px; font-weight:600; text-align:left; cursor:pointer; }
+    .modeOption[aria-checked="true"] { background:var(--option-pale); border-color:var(--option-border); color:var(--option-dark); }
+    .modeOption:disabled { opacity:.55; }
+    .optionDot { background:var(--option-accent); }
+    .optionCheck { margin-left:auto; font-size:15px; opacity:0; }
+    .modeOption[aria-checked="true"] .optionCheck { opacity:1; }
+    #statusNotice { position:fixed; z-index:50; left:50%; bottom:calc(68px + env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(440px,calc(100vw - 28px)); border-radius:12px; background:#253247; color:#fff; font-size:13px; line-height:1.4; padding:10px 13px; box-shadow:0 6px 24px rgba(15,23,42,.22); text-align:center; }
+    #statusNotice[hidden] { display:none; }
+    #updateNotice { position:fixed; z-index:60; top:max(10px,env(safe-area-inset-top)); left:50%; transform:translateX(-50%); width:min(500px,calc(100vw - 24px)); border:1px solid #cbd5e1; border-radius:14px; background:#fff; color:#334155; box-shadow:0 6px 24px rgba(15,23,42,.15); padding:12px; font-size:13px; line-height:1.4; }
+    #updateNotice[hidden] { display:none; }
+    .updateActions { display:flex; justify-content:flex-end; gap:8px; margin-top:9px; }
+    .updateActions button { border:1px solid #cbd5e1; border-radius:9px; padding:7px 11px; background:#f8fafc; color:#334155; font:inherit; font-weight:600; }
+    .updateActions button.primary { background:#334155; color:#fff; border-color:#334155; }
+  </style>
+</head>
+<body>
+  <main id="moduleStage" aria-label="Рабочее приложение">
+    <iframe id="populationFrame" class="module-frame" title="Население" hidden
+      allow="camera; geolocation; clipboard-read; clipboard-write" referrerpolicy="same-origin"></iframe>
+    <iframe id="commerceFrame" class="module-frame" title="Коммерция" hidden
+      allow="camera; geolocation; clipboard-read; clipboard-write" referrerpolicy="same-origin"></iframe>
+  </main>
+
+  <footer class="modeDock">
+    <div class="modeDockInner">
+      <div id="modeMenu" role="menu" aria-label="Выбор режима" hidden>
+        <button class="modeOption" type="button" role="menuitemradio" data-mode="population" aria-checked="true"
+          style="--option-accent:#d78c97;--option-pale:#fff4f6;--option-border:#e8bdc4;--option-dark:#824752;">
+          <span class="optionDot"></span><span>Население</span><span class="optionCheck">✓</span>
+        </button>
+        <button class="modeOption" type="button" role="menuitemradio" data-mode="commerce" aria-checked="false"
+          style="--option-accent:#91b4dd;--option-pale:#f1f7ff;--option-border:#c9dcf1;--option-dark:#45678f;">
+          <span class="optionDot"></span><span>Коммерция</span><span class="optionCheck">✓</span>
+        </button>
+      </div>
+      <button id="modeTrigger" type="button" aria-haspopup="menu" aria-expanded="false">
+        <span class="modeDot" aria-hidden="true"></span><span id="modeLabel">Режим: Население</span><span class="modeChevron" aria-hidden="true">▼</span>
+      </button>
+    </div>
+  </footer>
+
+  <div id="statusNotice" role="status" aria-live="polite" hidden></div>
+
+  <section id="updateNotice" aria-live="polite" hidden>
+    <strong>Доступно обновление приложения</strong>
+    <div>Чтобы не прерывать текущий фотоотчёт, обновление можно установить после сохранения данных.</div>
+    <div class="updateActions">
+      <button id="updateLater" type="button">Позже</button>
+      <button id="applyUpdate" type="button" class="primary">Сохранить и обновить</button>
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      'use strict';
+      const MODES = {
+        population:{label:'Население',frameId:'populationFrame',path:'population/index.html',accent:'#d78c97',dark:'#824752',pale:'#fff4f6',border:'#e8bdc4'},
+        commerce:{label:'Коммерция',frameId:'commerceFrame',path:'commerce/index.html',accent:'#91b4dd',dark:'#45678f',pale:'#f1f7ff',border:'#c9dcf1'}
+      };
+      const modeLabel=document.getElementById('modeLabel');
+      const modeTrigger=document.getElementById('modeTrigger');
+      const modeMenu=document.getElementById('modeMenu');
+      const optionButtons=Array.from(document.querySelectorAll('.modeOption'));
+      const statusNotice=document.getElementById('statusNotice');
+      const updateNotice=document.getElementById('updateNotice');
+      const updateLater=document.getElementById('updateLater');
+      const applyUpdate=document.getElementById('applyUpdate');
+      const appBase=new URL('./',window.location.href);
+      let activeMode='population',requestSequence=0,noticeTimer=null,isSwitching=false;
+
+      function safeGet(key){try{return localStorage.getItem(key);}catch(_){return null;}}
+      function safeSet(key,value){try{localStorage.setItem(key,value);}catch(_){}}
+      function frameFor(mode){return document.getElementById(MODES[mode].frameId);}
+      function showNotice(message,duration){
+        statusNotice.textContent=message;
+        statusNotice.hidden=false;
+        if(noticeTimer)clearTimeout(noticeTimer);
+        noticeTimer=setTimeout(()=>{statusNotice.hidden=true;},duration||3200);
+      }
+      function closeMenu(){modeMenu.hidden=true;modeTrigger.setAttribute('aria-expanded','false');}
+      function toggleMenu(){
+        if(isSwitching)return;
+        modeMenu.hidden=!modeMenu.hidden;
+        modeTrigger.setAttribute('aria-expanded',String(!modeMenu.hidden));
+      }
+      function updateAppearance(mode){
+        const m=MODES[mode];
+        document.documentElement.style.setProperty('--mode-accent',m.accent);
+        document.documentElement.style.setProperty('--mode-dark',m.dark);
+        document.documentElement.style.setProperty('--mode-pale',m.pale);
+        document.documentElement.style.setProperty('--mode-border',m.border);
+        document.querySelector('meta[name="theme-color"]').setAttribute('content',m.accent);
+        modeLabel.textContent='Режим: '+m.label;
+        modeTrigger.setAttribute('aria-label','Выбран режим '+m.label+'. Открыть список режимов.');
+        optionButtons.forEach(b=>{b.setAttribute('aria-checked',String(b.dataset.mode===mode));b.disabled=isSwitching;});
+      }
+      function loadFrame(mode){
+        const frame=frameFor(mode);
+        if(!frame.getAttribute('src'))frame.src=new URL(MODES[mode].path,appBase).href;
+        frame.hidden=false;
+        return frame;
+      }
+      function requestSave(frame){
+        if(!frame||!frame.dataset.loaded||!frame.contentWindow)return Promise.resolve(true);
+        const requestId='stm-switch-'+Date.now()+'-'+(++requestSequence);
+        return new Promise(resolve=>{
+          let settled=false;
+          const finish=result=>{if(settled)return;settled=true;window.removeEventListener('message',onMessage);clearTimeout(timeout);resolve(result);};
+          const onMessage=event=>{
+            if(event.origin!==location.origin||event.source!==frame.contentWindow)return;
+            const data=event.data;
+            if(data&&data.type==='STM_SWITCH_SAVE_RESULT'&&data.requestId===requestId)finish(data.saved===true);
+          };
+          const timeout=setTimeout(()=>finish(false),7000);
+          window.addEventListener('message',onMessage);
+          frame.contentWindow.postMessage({type:'STM_SAVE_BEFORE_SWITCH',requestId},location.origin);
+        });
+      }
+      async function changeMode(nextMode){
+        if(!MODES[nextMode]||nextMode===activeMode||isSwitching){closeMenu();return;}
+        isSwitching=true;updateAppearance(activeMode);
+        const currentFrame=frameFor(activeMode);
+        if(currentFrame&&currentFrame.getAttribute('src')){
+          showNotice('Сохраняем текущую форму перед переключением…',8000);
+          const saved=await requestSave(currentFrame);
+          if(!saved){
+            isSwitching=false;updateAppearance(activeMode);
+            showNotice('Сохранение не подтверждено. Переключение отменено — текущая форма оставлена открытой.',6000);
+            return;
+          }
+        }
+        if(currentFrame)currentFrame.hidden=true;
+        loadFrame(nextMode);
+        activeMode=nextMode;
+        safeSet('stm-selected-mode',activeMode);
+        updateAppearance(activeMode);
+        closeMenu();isSwitching=false;
+        showNotice('Открыт режим «'+MODES[activeMode].label+'». Предыдущая форма сохранена.',2600);
+      }
+
+      modeTrigger.addEventListener('click',toggleMenu);
+      optionButtons.forEach(b=>b.addEventListener('click',()=>changeMode(b.dataset.mode)));
+      document.addEventListener('click',event=>{
+        if(!modeMenu.hidden&&!modeMenu.contains(event.target)&&!modeTrigger.contains(event.target))closeMenu();
+      });
+      document.addEventListener('keydown',event=>{if(event.key==='Escape')closeMenu();});
+
+      window.addEventListener('message',event=>{
+        if(event.origin!==location.origin)return;
+        const data=event.data;
+        if(!data||data.type!=='STM_MODULE_READY')return;
+        const frame=frameFor(data.mode);
+        if(frame&&event.source===frame.contentWindow)frame.dataset.ready='true';
+      });
+      document.querySelectorAll('.module-frame').forEach(frame=>{
+        frame.addEventListener('load',()=>{frame.dataset.loaded='true';});
+      });
+
+      activeMode=safeGet('stm-selected-mode');
+      if(!MODES[activeMode])activeMode='population';
+      updateAppearance(activeMode);
+      loadFrame(activeMode);
+
+      async function applyPendingUpdate(){
+        applyUpdate.disabled=true;applyUpdate.textContent='Сохраняем…';
+        const saved=await requestSave(frameFor(activeMode));
+        if(!saved){
+          applyUpdate.disabled=false;applyUpdate.textContent='Сохранить и обновить';
+          showNotice('Не удалось подтвердить сохранение. Обновление отложено.',5000);
+          return;
+        }
+        location.reload();
+      }
+      updateLater.addEventListener('click',()=>{updateNotice.hidden=true;});
+      applyUpdate.addEventListener('click',applyPendingUpdate);
+
+      if('serviceWorker'in navigator&&window.isSecureContext){
+        let hadController=Boolean(navigator.serviceWorker.controller);
+        navigator.serviceWorker.addEventListener('controllerchange',()=>{
+          if(!hadController){hadController=true;return;}
+          updateNotice.hidden=false;
+        });
+        navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'})
+          .then(registration=>{
+            registration.update().catch(()=>{});
+            const check=()=>{if(document.visibilityState==='visible')registration.update().catch(()=>{});};
+            document.addEventListener('visibilitychange',check);
+            window.addEventListener('focus',check);
+          })
+          .catch(error=>console.warn('STM: Service Worker registration failed',error));
+      }
+    })();
+  </script>
+</body>
+</html>
