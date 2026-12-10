@@ -161,8 +161,9 @@
         loadFrame(nextMode);
         activeMode=nextMode;
         safeSet('stm-selected-mode',activeMode);
+        closeMenu();
+        isSwitching=false;
         updateAppearance(activeMode);
-        closeMenu();isSwitching=false;
         showNotice('Открыт режим «'+MODES[activeMode].label+'». Предыдущая форма сохранена.',2600);
       }
 
