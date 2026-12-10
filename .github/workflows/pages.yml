@@ -23,8 +23,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Validate required PWA files
+
+      - name: Validate files and JavaScript syntax
+        shell: bash
         run: |
+          set -euo pipefail
           test -f index.html
           test -f manifest.json
           test -f sw.js
@@ -32,12 +35,51 @@ jobs:
           test -f html5-qrcode.min.js
           test -f population/index.html
           test -f commerce/index.html
+
+          node <<'NODE'
+          const fs = require('fs');
+
+          const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
+          if (!manifest.start_url || !manifest.scope || !manifest.icons?.length) {
+            throw new Error('PWA manifest is incomplete');
+          }
+
+          const files = ['index.html', 'population/index.html', 'commerce/index.html', 'sw.js'];
+          for (const file of files) {
+            const html = fs.readFileSync(file, 'utf8');
+            const scripts = [...html.matchAll(/<script\\b(?![^>]*\\bsrc=)[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+            for (let i = 0; i < scripts.length; i++) {
+              try {
+                new Function(scripts[i][1]);
+              } catch (error) {
+                throw new Error(file + ' inline script #' + (i + 1) + ': ' + error.message);
+              }
+            }
+          }
+
+          const shell = fs.readFileSync('index.html', 'utf8');
+          const population = fs.readFileSync('population/index.html', 'utf8');
+          const commerce = fs.readFileSync('commerce/index.html', 'utf8');
+
+          for (const expected of ['populationFrame', 'commerceFrame', 'STM_SAVE_BEFORE_SWITCH', 'STM_SWITCH_SAVE_RESULT']) {
+            if (!shell.includes(expected)) throw new Error('Missing safe switch element: ' + expected);
+          }
+          if (!population.includes("const DB_NAME = 'STM_POPULATION_DB'")) throw new Error('Population DB name is not isolated');
+          if (!commerce.includes("const DB_NAME = 'STM_COMMERCE_DB'")) throw new Error('Commerce DB name is not isolated');
+          if (population.includes("navigator.serviceWorker.register") || commerce.includes("navigator.serviceWorker.register")) {
+            throw new Error('Only the parent PWA may register the Service Worker');
+          }
+          console.log('STM PWA static checks passed.');
+          NODE
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: .
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
