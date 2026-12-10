@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "Фотоотчёты — Население и Коммерция",
+  "short_name": "Фотоотчёты",
+  "description": "Единое приложение для фотоотчётов по населению и коммерческим объектам",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff4f6",
+  "theme_color": "#d78c97",
+  "icons": [
+    {
+      "src": "./icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
