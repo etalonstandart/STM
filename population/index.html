@@ -786,10 +786,10 @@
     }
   }
 
-  function acknowledgeSyncedRecord(record) {
-    if (!db) return Promise.reject(new Error('IndexedDB недоступна'));
+  async function acknowledgeSyncedRecord(record) {
+    const database = await getReadyDatabase();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(['pending_sync', 'archives', 'drafts'], 'readwrite');
+      const tx = database.transaction(['pending_sync', 'archives', 'drafts'], 'readwrite');
       const pendingStore = tx.objectStore('pending_sync');
       const archiveStore = tx.objectStore('archives');
       const draftStore = tx.objectStore('drafts');
@@ -1481,15 +1481,17 @@
   let lastReportsCountersCallTime = 0;
   let reportsCountersTrailingTimer = null;
   function updateReportsCounters() {
-    if (db) {
-      db.transaction("pending_sync", "readonly").objectStore("pending_sync").getAll().onsuccess = (e) => {
-        const pendingReportIds = new Set((e.target.result || [])
-          .filter(record => record && record.data && record.data.reportId)
-          .map(record => String(record.data.reportId)));
-        const unsentEl = document.getElementById('unsentReportsCount');
-        if (unsentEl) unsentEl.innerText = pendingReportIds.size;
-      };
-    }
+    // All reads go through the reconnecting IndexedDB helpers. A closed
+    // connection must not leave the counters or the archive list silently stale.
+    idbGetAll('pending_sync').then(records => {
+      const pendingReportIds = new Set((records || [])
+        .filter(record => record && record.data && record.data.reportId)
+        .map(record => String(record.data.reportId)));
+      const unsentEl = document.getElementById('unsentReportsCount');
+      if (unsentEl) unsentEl.innerText = pendingReportIds.size;
+    }).catch(error => {
+      console.warn('STM: не удалось обновить счётчик несинхронизированных отчётов:', error);
+    });
 
     const now = Date.now();
     const elapsed = now - lastReportsCountersCallTime;
@@ -1504,12 +1506,12 @@
     }
     lastReportsCountersCallTime = now;
 
-    if (db) {
-      db.transaction("archives", "readonly").objectStore("archives").count().onsuccess = e => {
-        const totalEl = document.getElementById('totalReportsCount');
-        if (totalEl) totalEl.innerText = e.target.result;
-      };
-    }
+    idbGetAll('archives').then(records => {
+      const totalEl = document.getElementById('totalReportsCount');
+      if (totalEl) totalEl.innerText = (records || []).length;
+    }).catch(error => {
+      console.warn('STM: не удалось обновить счётчик архивов:', error);
+    });
   }
 
   let isAppInitialized = false;
@@ -1891,20 +1893,23 @@
     }
   }
 
-  function updatePostponedCount() {
-    if (!db) return;
-    const req = db.transaction("drafts", "readonly").objectStore("drafts").getAllKeys();
-    req.onsuccess = (e) => {
-        const keys = e.target.result;
-        const postponedKeys = keys.filter(k => k.toString().startsWith("postponed_"));
-        const btn = document.getElementById('openPostponedBtn');
-        if (postponedKeys.length > 0) {
-            btn.style.display = 'block';
-            document.getElementById('postponedCount').innerText = postponedKeys.length;
-        } else {
-            btn.style.display = 'none';
-        }
-    };
+  async function updatePostponedCount() {
+    try {
+      const keys = await idbGetAllKeys('drafts');
+      const postponedKeys = keys.filter(key => String(key).startsWith('postponed_'));
+      const button = document.getElementById('openPostponedBtn');
+      if (!button) return;
+
+      if (postponedKeys.length > 0) {
+        button.style.display = 'block';
+        const count = document.getElementById('postponedCount');
+        if (count) count.innerText = postponedKeys.length;
+      } else {
+        button.style.display = 'none';
+      }
+    } catch (error) {
+      console.warn('STM: не удалось обновить счётчик отложенных отчётов:', error);
+    }
   }
 
   function startActiveGeoSearch() {
@@ -3422,8 +3427,9 @@
   }
 
   async function markArchiveShared(archiveName) {
-    if (!db || !archiveName) throw new Error('Архив не найден');
-    const tx = db.transaction('archives', 'readwrite');
+    if (!archiveName) throw new Error('Архив не найден');
+    const database = await getReadyDatabase();
+    const tx = database.transaction('archives', 'readwrite');
     const store = tx.objectStore('archives');
     const req = store.get(archiveName);
     req.onsuccess = () => {
@@ -3583,14 +3589,13 @@
     setTimeout(scrollToTop, 50);
   });
 
-  function loadPostponedList() {
+  async function loadPostponedList() {
     const container = document.getElementById('postponedListContainer');
     container.innerHTML = '<div style="text-align:center; padding: 20px; color: #64748b;">Загрузка...</div>';
-    if (!db) return;
-    
-    const req = db.transaction("drafts", "readonly").objectStore("drafts").getAll();
-    req.onsuccess = (e) => {
-        const drafts = e.target.result.filter(d => d.id.toString().startsWith("postponed_"));
+
+    try {
+        const allDrafts = await idbGetAll('drafts');
+        const drafts = (allDrafts || []).filter(d => String(d.id).startsWith("postponed_"));
         container.innerHTML = '';
         
         if(drafts.length === 0) {
@@ -3624,7 +3629,8 @@
             item.querySelector('button').addEventListener('click', async (ev) => {
                 ev.stopPropagation();
                 try {
-                  const tx = db.transaction(['drafts', 'photo_data'], 'readwrite');
+                  const database = await getReadyDatabase();
+                  const tx = database.transaction(['drafts', 'photo_data'], 'readwrite');
                   tx.objectStore('drafts').delete(draft.id);
                   tx.objectStore('photo_data').delete(draft.id);
                   await idbTransactionDone(tx);
@@ -3635,12 +3641,16 @@
             });
             container.appendChild(item);
         });
-    };
+    } catch (error) {
+      console.error('STM: ошибка загрузки отложенных отчётов:', error);
+      container.innerHTML = '<div style="text-align:center; padding:20px; color:#92404a;">Не удалось загрузить отложенные отчёты. Повторите попытку.</div>';
+    }
   }
 
   async function resumePostponed(postponedId) {
     try {
-      const tx = db.transaction(['drafts', 'photo_data'], 'readwrite');
+      const database = await getReadyDatabase();
+      const tx = database.transaction(['drafts', 'photo_data'], 'readwrite');
       const draftsStore = tx.objectStore('drafts');
       const photosStore = tx.objectStore('photo_data');
       const draftReq = draftsStore.get(postponedId);
@@ -3964,14 +3974,15 @@
 
   async function saveInventoryOpsToPending(opDatas) {
     const list = (Array.isArray(opDatas) ? opDatas : [opDatas]).filter(Boolean);
-    if (!db || !list.length) throw new Error('Нет операций для сохранения');
+    if (!list.length) throw new Error('Нет операций для сохранения');
+    const database = await getReadyDatabase();
     const records = list.map(opData => ({
       data: opData,
       customPath: 'inventory_operations/' + opData.opId,
       dedupeKey: 'inventory:' + opData.opId
     }));
     const installerNames = Array.from(new Set(list.map(op => op.installer).filter(Boolean)));
-    const tx = db.transaction(['pending_sync', 'inventory_cache'], 'readwrite');
+    const tx = database.transaction(['pending_sync', 'inventory_cache'], 'readwrite');
     const pendingStore = tx.objectStore('pending_sync');
     const cacheStore = tx.objectStore('inventory_cache');
     let currentInstallerSnapshot = null;
