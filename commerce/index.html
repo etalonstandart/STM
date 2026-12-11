@@ -181,6 +181,49 @@
   .archive-item.selected { border-color: var(--stm-active); }
 </style>
 
+<style id="stm-initialization-overlay-style">
+  #stmInitOverlay {
+    position:fixed;
+    inset:0;
+    z-index:10000;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:24px;
+    background:rgba(248,250,252,.97);
+    color:#334155;
+    text-align:center;
+  }
+  #stmInitOverlay[hidden] { display:none !important; }
+  .stm-init-card {
+    width:min(340px,100%);
+    padding:24px 20px;
+    border:1px solid #dbe3ec;
+    border-radius:18px;
+    background:#fff;
+    box-shadow:0 6px 24px rgba(15,23,42,.08);
+  }
+  .stm-init-spinner {
+    width:30px;
+    height:30px;
+    margin:0 auto 14px;
+    border:3px solid #e2e8f0;
+    border-top-color:var(--stm-accent);
+    border-radius:50%;
+    animation:stm-init-spin .8s linear infinite;
+  }
+  @keyframes stm-init-spin { to { transform:rotate(360deg); } }
+  #stmInitRetryBtn {
+    margin-top:14px;
+    padding:10px 14px;
+    border:0;
+    border-radius:10px;
+    background:#334155;
+    color:#fff;
+    font:inherit;
+    font-weight:650;
+  }
+</style>
 <style id="stm-archive-backup-notice-style">
   .stm-archive-backup-notice {
     display:flex;
@@ -301,6 +344,14 @@
 
 </head>
 <body>
+<div id="stmInitOverlay" role="status" aria-live="polite">
+  <div class="stm-init-card">
+    <div class="stm-init-spinner" id="stmInitSpinner"></div>
+    <strong id="stmInitTitle">Подготавливаем приложение</strong>
+    <div id="stmInitMessage" style="margin-top:8px;font-size:.84rem;line-height:1.4;color:#64748b;">Восстанавливаем черновики и проверяем сохранённые архивы. Не закрывайте приложение.</div>
+    <button id="stmInitRetryBtn" type="button" hidden>Повторить запуск</button>
+  </div>
+</div>
 
 <div class="container" id="app">
   
@@ -1027,7 +1078,15 @@
 
         // Process completed ZIP files one at a time. The old database can be
         // large, so never materialize every Base64 archive in RAM at once.
-        for (const archiveKey of snapshot.archiveKeys || []) {
+        const legacyArchiveKeys = snapshot.archiveKeys || [];
+        for (let archiveIndex = 0; archiveIndex < legacyArchiveKeys.length; archiveIndex++) {
+          const archiveKey = legacyArchiveKeys[archiveIndex];
+          if (archiveIndex % 20 === 0) {
+            const progressMessage = document.getElementById('stmInitMessage');
+            if (progressMessage && legacyArchiveKeys.length) {
+              progressMessage.textContent = 'Проверяем старые архивы: ' + (archiveIndex + 1) + ' из ' + legacyArchiveKeys.length + '. Не закрывайте приложение.';
+            }
+          }
           if (existingArchiveKeys.has(String(archiveKey))) continue;
           const record = await readLegacyRecord(legacyDatabase, 'archives', archiveKey);
           if (!record) continue;
@@ -2060,8 +2119,24 @@
         }, 15000);
       }
       scrollToTop();
+      const initializationOverlay = document.getElementById('stmInitOverlay');
+      if (initializationOverlay) initializationOverlay.hidden = true;
     } catch (err) {
-      showToast('Не удалось открыть базу данных. Перезагрузите приложение.');
+      console.error('STM: ошибка запуска приложения:', err);
+      const initializationOverlay = document.getElementById('stmInitOverlay');
+      const initializationTitle = document.getElementById('stmInitTitle');
+      const initializationMessage = document.getElementById('stmInitMessage');
+      const retryButton = document.getElementById('stmInitRetryBtn');
+      const spinner = document.getElementById('stmInitSpinner');
+      if (initializationTitle) initializationTitle.textContent = 'Не удалось открыть локальную базу';
+      if (initializationMessage) initializationMessage.textContent = 'Данные не удалены. Не очищайте Safari. Проверьте соединение и повторите запуск.';
+      if (spinner) spinner.style.display = 'none';
+      if (retryButton) {
+        retryButton.hidden = false;
+        retryButton.addEventListener('click', () => window.location.reload(), { once:true });
+      }
+      if (initializationOverlay) initializationOverlay.hidden = false;
+      showToast('Не удалось открыть локальную базу. Данные не удалены.', 7000);
     }
   }
 
