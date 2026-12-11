@@ -99,10 +99,10 @@ jobs:
             if (module.includes('modeDock') || module.includes('padding-bottom: 250px')) {
               throw new Error(mode + ' contains the old bottom switch spacing');
             }
-            if (/\\bdb\\.transaction\\s*\\(/.test(module)) {
+            if (module.includes('db.transaction(') || module.includes('db.transaction (')) {
               throw new Error(mode + ' contains a raw transaction on a possibly closed database connection');
             }
-            if (/objectStore\\(['"]archives['"]\\)\\.getAll\\(/.test(module)) {
+            if (module.includes("objectStore('archives').getAll(") || module.includes('objectStore("archives").getAll(')) {
               throw new Error(mode + ' loads every full ZIP into memory while listing archives');
             }
             if (!module.includes("const DB_NAME = 'STM_" + mode.toUpperCase() + "_DB'")) {
