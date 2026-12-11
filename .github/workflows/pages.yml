@@ -70,7 +70,47 @@ jobs:
           if (population.includes("navigator.serviceWorker.register") || commerce.includes("navigator.serviceWorker.register")) {
             throw new Error('Only the parent PWA may register the Service Worker');
           }
-          console.log('STM PWA static checks passed.');
+
+          if (shell.includes('modeDock')) {
+            throw new Error('The old fixed bottom mode switch must not return');
+          }
+
+          for (const [mode, module] of [['population', population], ['commerce', commerce]]) {
+            const checks = [
+              ['scrollable header mode selector', 'stmModeTrigger'],
+              ['save-before-switch message', 'STM_SAVE_BEFORE_SWITCH'],
+              ['start readiness notice', 'startReportReadyNotice'],
+              ['archive readiness notice', 'generateReportReadyNotice'],
+              ['initialization lock overlay', 'stmInitOverlay'],
+              ['legacy archive copy routine', 'copyLegacyArchiveIfMissing'],
+              ['legacy migration classifier', 'classifyLegacyArchive'],
+              ['archive cursor listing', "objectStore('archives').openCursor()"],
+              ['local-only archive warning', 'stm-archive-backup-notice'],
+              ['verified cloud backup deletion guard', "cloudBackupStatus !== 'uploaded'"],
+              ['version-change draft writer', 'writeDraftDataToDatabase']
+            ];
+
+            for (const [label, expected] of checks) {
+              if (!module.includes(expected)) {
+                throw new Error(mode + ' missing ' + label);
+              }
+            }
+
+            if (module.includes('modeDock') || module.includes('padding-bottom: 250px')) {
+              throw new Error(mode + ' contains the old bottom switch spacing');
+            }
+            if (/\\bdb\\.transaction\\s*\\(/.test(module)) {
+              throw new Error(mode + ' contains a raw transaction on a possibly closed database connection');
+            }
+            if (/objectStore\\(['"]archives['"]\\)\\.getAll\\(/.test(module)) {
+              throw new Error(mode + ' loads every full ZIP into memory while listing archives');
+            }
+            if (!module.includes("const DB_NAME = 'STM_" + mode.toUpperCase() + "_DB'")) {
+              throw new Error(mode + ' does not use a mode-specific IndexedDB');
+            }
+          }
+
+          console.log('STM PWA static and data-protection checks passed.');
           NODE
 
       - name: Configure GitHub Pages
