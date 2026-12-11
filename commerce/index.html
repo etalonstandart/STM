@@ -1987,9 +1987,9 @@
     }
     lastReportsCountersCallTime = now;
 
-    idbGetAll('archives').then(records => {
+    idbGetAllKeys('archives').then(keys => {
       const totalEl = document.getElementById('totalReportsCount');
-      if (totalEl) totalEl.innerText = (records || []).length;
+      if (totalEl) totalEl.innerText = (keys || []).length;
     }).catch(error => {
       console.warn('STM: не удалось обновить счётчик архивов:', error);
     });
@@ -3993,7 +3993,6 @@
       const archiveObject = {
         name: savedName,
         nativeURL: savedName,
-        base64: base64Data,
         text: emailBodyText,
         date: archiveDate,
         reportId: reportIdForSave,
@@ -4790,31 +4789,47 @@
     archiveListContainer.innerHTML = '<div style="text-align:center; padding: 20px; color: #64748b;">Загрузка архивов...</div>';
 
     try {
-      await dbReady;
-      const database = db || await reopenDatabaseConnection();
-      const tx = database.transaction("archives", "readonly");
-      const raw = await new Promise((resolve, reject) => {
-        let result = [];
-        const request = tx.objectStore("archives").getAll();
-        request.onsuccess = (event) => { result = event.target.result || []; };
-        request.onerror = () => reject(request.error || new Error('Ошибка чтения списка архивов'));
-        tx.oncomplete = () => resolve(result);
-        tx.onerror = () => reject(tx.error || new Error('Ошибка транзакции при загрузке архивов'));
-        tx.onabort = () => reject(tx.error || new Error('Загрузка архивов прервана'));
-      });
+      const metadata = await withDatabaseRetry(database => new Promise((resolve, reject) => {
+        let tx;
+        const records = [];
 
-      raw.sort((a, b) => new Date(b.date) - new Date(a.date));
-      savedArchives = raw.map(a => ({
-        name: a.name,
-        nativeURL: a.name,
-        base64: a.base64,
-        text: a.text,
-        date: a.date || parseArchiveDateFromName(a.name),
-        reportId: a.reportId || '',
-        sentToFirebase: Boolean(a.sentToFirebase),
-        reportShared: Boolean(a.reportShared),
-        sharedAt: a.sharedAt || null
+        try {
+          tx = database.transaction('archives', 'readonly');
+          const request = tx.objectStore('archives').openCursor();
+
+          request.onsuccess = event => {
+            const cursor = event.target.result;
+            if (!cursor) return;
+
+            const archive = cursor.value || {};
+            records.push({
+              name: archive.name,
+              nativeURL: archive.name,
+              text: archive.text || '',
+              date: archive.date || parseArchiveDateFromName(archive.name),
+              reportId: archive.reportId || '',
+              sentToFirebase: Boolean(archive.sentToFirebase),
+              reportShared: Boolean(archive.reportShared),
+              sharedAt: archive.sharedAt || null,
+              cloudBackupStatus: archive.cloudBackupStatus || 'local-only'
+            });
+
+            // Move one record at a time. ZIP Base64 payloads are deliberately
+            // not copied into the list or retained in memory.
+            cursor.continue();
+          };
+
+          request.onerror = () => reject(request.error || new Error('Ошибка чтения списка архивов'));
+          tx.oncomplete = () => resolve(records);
+          tx.onerror = () => reject(tx.error || new Error('Ошибка транзакции при загрузке архивов'));
+          tx.onabort = () => reject(tx.error || new Error('Загрузка архивов прервана'));
+        } catch (error) {
+          reject(error);
+        }
       }));
+
+      metadata.sort((a, b) => new Date(b.date) - new Date(a.date));
+      savedArchives = metadata;
       renderArchiveList();
     } catch (error) {
       console.error('STM: не удалось загрузить архивы:', error);
@@ -4967,7 +4982,13 @@
         let record = typeof value === 'string'
           ? savedArchives.find(a => a.name === value || a.nativeURL === value)
           : value;
-        if (!record && typeof value === 'string') record = await idbGet('archives', value);
+
+        // The archive list stores metadata only. Load the ZIP lazily from
+        // IndexedDB when the user explicitly opens or shares that archive.
+        if (typeof value === 'string' && (!record || !record.base64)) {
+          record = await idbGet('archives', value);
+        }
+
         if (record && record.base64) records.push(record);
       }
       if (!records.length) { showToast('Архив не найден.'); return; }
