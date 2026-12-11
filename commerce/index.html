@@ -179,6 +179,20 @@
     color: var(--stm-dark);
   }
   .archive-item.selected { border-color: var(--stm-active); }
+
+  /* Обязательные поля: красная рамка до заполнения, зелёная после заполнения. */
+  .required-control:not(.valid) { border-color: #ef4444 !important; }
+  button.form-select-btn.required-control:not(.valid) { border-color: #ef4444 !important; }
+  .radio-wrapper.required-control:not(.valid) { border-color: #ef4444 !important; }
+  #mandatoryListContainer input[type="text"]:not(.valid):not(:disabled),
+  #mandatoryListContainer input[type="number"]:not(.valid):not(:disabled),
+  #mandatoryListContainer .model-select-btn:not(.valid):not(:disabled),
+  #mandatoryListContainer .radio-wrapper:not(.valid) {
+    border-color: #ef4444 !important;
+  }
+  .add-photo-placeholder:not(.optional):not(.has-photos) {
+    border-color: #ef4444 !important;
+  }
 </style>
 
 <style id="stm-initialization-overlay-style">
@@ -239,21 +253,6 @@
     line-height:1.38;
   }
   .stm-archive-backup-notice strong { font-weight:700; }
-</style>
-<style id="stm-data-readiness-notices">
-  .stm-ready-notice {
-    margin: 0 4px 12px;
-    padding: 8px 10px;
-    border-radius: 10px;
-    background: #edf9f1;
-    color: #187a45;
-    border: 1px solid #b9e2c6;
-    font-size: .78rem;
-    line-height: 1.35;
-    font-weight: 600;
-    text-align: center;
-  }
-  .stm-ready-notice[hidden] { display:none !important; }
 </style>
 <style id="stm-header-mode-switch">
   .stm-title-header {
@@ -374,12 +373,12 @@
 
       <div class="form-group">
         <label class="field-label required">Название объекта (Потребитель)</label>
-        <input type="text" id="objectName" placeholder="Пример: Дом 25, Котельная №3" autocomplete="off">
+        <input type="text" id="objectName" class="required-control" placeholder="Пример: Дом 25, Котельная №3" autocomplete="off">
       </div>
 
       <div class="form-group">
         <label class="field-label required">Город/Район</label>
-        <button type="button" id="cityName" class="model-select-btn form-select-btn placeholder">
+        <button type="button" id="cityName" class="model-select-btn form-select-btn placeholder required-control">
           <span id="cityNameLabel">Выберите...</span>
           <span>▾</span>
         </button>
@@ -387,12 +386,12 @@
 
       <div class="form-group">
         <label class="field-label required">Село, улица, дом</label>
-        <input type="text" id="address" placeholder="г. Москва, ул. Ленина, д. 15">
+        <input type="text" id="address" class="required-control" placeholder="г. Москва, ул. Ленина, д. 15">
       </div>
       
       <div class="form-group">
         <label class="field-label required">Расположение счетчика</label>
-        <div id="uirgWrapper" class="radio-wrapper">
+        <div id="uirgWrapper" class="radio-wrapper required-control">
           <div class="radio-grid">
             <label class="radio-card"><input type="radio" name="uirg" value="Улица"> Улица</label>
             <label class="radio-card"><input type="radio" name="uirg" value="Котельная"> Котельная</label>
@@ -409,15 +408,15 @@
         <div class="power-grid">
           <div class="power-col">
             <span class="power-label">кВт</span>
-            <input type="text" inputmode="decimal" id="powerKw" class="power-input" placeholder="0">
+            <input type="text" inputmode="decimal" id="powerKw" class="power-input required-control" placeholder="0">
           </div>
           <div class="power-col">
             <span class="power-label">m³/ч</span>
-            <input type="text" inputmode="decimal" id="powerM3" class="power-input" placeholder="0">
+            <input type="text" inputmode="decimal" id="powerM3" class="power-input required-control" placeholder="0">
           </div>
           <div class="power-col">
             <span class="power-label">Плита (шт)</span>
-            <input type="text" inputmode="numeric" pattern="[0-9]*" id="powerPg" class="power-input" placeholder="0">
+            <input type="text" inputmode="numeric" pattern="[0-9]*" id="powerPg" class="power-input required-control" placeholder="0">
           </div>
         </div>
         <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-top: 8px;">
@@ -436,7 +435,7 @@
 
       <div class="form-group">
         <label class="field-label required">Модель нового счетчика</label>
-        <button type="button" id="meterModel" class="model-select-btn form-select-btn placeholder">
+        <button type="button" id="meterModel" class="model-select-btn form-select-btn placeholder required-control">
           <span id="meterModelLabel">Выберите...</span>
           <span>▾</span>
         </button>
@@ -444,17 +443,17 @@
       
       <div class="form-group">
         <label class="field-label required">Должность потребителя</label>
-        <input type="text" id="consumerRole" placeholder="Пример: Собственник, Инженер">
+        <input type="text" id="consumerRole" class="required-control" placeholder="Пример: Собственник, Инженер">
       </div>
       <div class="form-group">
         <label class="field-label required">ФИО потребителя</label>
-        <input type="text" id="consumerName" placeholder="Пример: Петров П.П.">
+        <input type="text" id="consumerName" class="required-control" placeholder="Пример: Петров П.П.">
       </div>
       
       <div class="form-group">
         <label class="field-label required">Лицевой счет</label>
         <div style="display: flex; gap: 8px;">
-          <input type="text" inputmode="numeric" pattern="[0-9]*" id="accountNumber" placeholder="Пример: 123456789">
+          <input type="text" inputmode="numeric" pattern="[0-9]*" id="accountNumber" class="required-control" placeholder="Пример: 123456789">
           <label style="display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.9rem; flex-shrink: 0; background: #f1f5f9; padding: 0 12px; border-radius: 10px; border: 1px solid #cbd5e1; cursor:pointer;">
             <input type="checkbox" id="noAccountCb" style="width: 18px; height: 18px; margin: 0; accent-color: #2b7a4b;"> Нет
           </label>
@@ -463,7 +462,7 @@
 
       <div class="form-group">
         <label class="field-label required">Подпись потребителя</label>
-        <div id="signatureWrapper" style="padding: 12px; text-align: center; border: 1px solid #ef4444; border-radius: 12px; background: transparent; transition: border-color 0.3s; margin-bottom: 8px;">
+        <div id="signatureWrapper" class="required-control" style="padding: 12px; text-align: center; border: 1px solid #ef4444; border-radius: 12px; background: transparent; transition: border-color 0.3s; margin-bottom: 8px;">
           <span id="signatureStatusText" style="display:block; margin-bottom: 8px; color: #ef4444; font-weight: 600;">Подпись отсутствует</span>
           <img id="signaturePreview" style="width: 100%; max-height: 100px; object-fit: contain; margin-bottom: 12px; display: none;" />
           <button type="button" id="openSignatureBtn" class="secondary" style="font-size: 0.9rem; padding: 10px;">Открыть поле для подписи</button>
@@ -471,8 +470,7 @@
       </div>
       
       <button id="startReportBtn" style="margin-bottom: 8px;">Начать фотоотчёт</button>
-      <div id="startReportReadyNotice" class="stm-ready-notice" hidden>✓ Все обязательные поля заполнены, подпись сохранена. Можно начинать фотоотчёт.</div>
-      <button id="openPostponedBtn" class="secondary" style="margin-bottom: 12px; display: none; background: #fefce8; border: 1px solid #eab308; color: #a16207;">Отложенные отчеты (<span id="postponedCount">0</span>)</button>
+            <button id="openPostponedBtn" class="secondary" style="margin-bottom: 12px; display: none; background: #fefce8; border: 1px solid #eab308; color: #a16207;">Отложенные отчеты (<span id="postponedCount">0</span>)</button>
       
       <button id="openInventoryBtn" class="secondary" style="margin-bottom: 12px;">Мои материалы</button>
       <button id="openArchivesBtn" class="secondary">Сохраненные архивы</button>
@@ -498,8 +496,7 @@
     <div class="card">
       <div class="flex-btns" style="display: flex; flex-direction: column; gap: 12px;">
         <button id="generateReportBtn" disabled>Сформировать архив</button>
-        <div id="generateReportReadyNotice" class="stm-ready-notice" hidden>✓ Все обязательные данные и фотографии заполнены. Можно сформировать архив.</div>
-        
+                
         <div id="manualSendInstructions" class="instruction-box hidden">
           <strong>✓ Архив сохранен!</strong><br>
           <span id="savedFileNameSpan" style="font-size:0.85rem; color:#475569;"></span>
@@ -538,10 +535,6 @@
   <div id="archiveScreen" class="hidden">
     <div class="card">
       <h2>▶ Сохраненные архивы</h2>
-      <div class="stm-archive-backup-notice">
-        <strong>Важно: архивы пока хранятся на этом iPhone.</strong>
-        <span>Не очищайте данные Safari и не удаляйте данные сайта. Для отдельной копии используйте «Экспорт всех архивов». Облачное резервирование ZIP-файлов ещё не подключено.</span>
-      </div>
       <div id="archiveListContainer" class="archive-list"></div>
       <button id="exportAllArchivesBtn" class="secondary" style="margin-top: 16px;">Экспорт всех архивов</button>
       <button id="backFromArchivesBtn" class="secondary" style="margin-top: 16px;">Назад</button>
