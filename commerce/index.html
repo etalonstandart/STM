@@ -992,9 +992,6 @@
     const markerKey = 'stmLegacySharedDatabaseImportedV2';
 
     try {
-      const currentMarker = await idbGet('settings', markerKey);
-      if (currentMarker && currentMarker.value) return;
-
       const legacyDatabase = await openLegacyDatabaseIfPresent();
       if (!legacyDatabase) return;
 
@@ -1002,6 +999,7 @@
         const snapshot = await readLegacyDatabaseSnapshot(legacyDatabase);
         const targetMode = document.documentElement.dataset.stmMode || 'population';
         const destination = await getReadyDatabase();
+        const existingArchiveKeys = new Set((await idbGetAllKeys('archives')).map(String));
 
         let archivesImported = 0;
         let draftsImported = 0;
@@ -1010,6 +1008,7 @@
         // Process completed ZIP files one at a time. The old database can be
         // large, so never materialize every Base64 archive in RAM at once.
         for (const archiveKey of snapshot.archiveKeys || []) {
+          if (existingArchiveKeys.has(String(archiveKey))) continue;
           const record = await readLegacyRecord(legacyDatabase, 'archives', archiveKey);
           if (!record) continue;
           const archiveMode = classifyLegacyArchive(record);
@@ -1113,7 +1112,7 @@
         settingStore.put({
           key: markerKey,
           value: true,
-          importedAt: Date.now(),
+          lastCheckedAt: Date.now(),
           archivesImported,
           draftsImported,
           pendingImported,
