@@ -10,7 +10,7 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #f4f6f9; padding: max(12px, env(safe-area-inset-top)) 12px 12px 12px; color: #1e293b; user-select: none; }
-    .container { max-width: 600px; margin: 0 auto; padding-bottom: 250px; position: relative; }
+    .container { max-width: 600px; margin: 0 auto; padding-bottom: 24px; position: relative; }
     .card { background: white; border-radius: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.04); padding: 20px 16px; margin-bottom: 16px; position: relative; }
     h1 { font-size: 1.6rem; font-weight: 700; color: #1e4620; margin-bottom: 16px; text-align: center; }
     h2 { font-size: 1.15rem; font-weight: 600; margin-bottom: 14px; border-left: 4px solid #2b7a4b; padding-left: 10px; color: #0f2d19; }
@@ -176,6 +176,21 @@
   .archive-item.selected { border-color: var(--stm-active); }
 </style>
 
+<style id="stm-data-readiness-notices">
+  .stm-ready-notice {
+    margin: 0 4px 12px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: #edf9f1;
+    color: #187a45;
+    border: 1px solid #b9e2c6;
+    font-size: .78rem;
+    line-height: 1.35;
+    font-weight: 600;
+    text-align: center;
+  }
+  .stm-ready-notice[hidden] { display:none !important; }
+</style>
 <style id="stm-header-mode-switch">
   .stm-title-header {
     display:flex;
@@ -344,7 +359,8 @@
         </div>
       </div>
       
-      <button id="startReportBtn" style="margin-bottom: 12px;">Начать фотоотчёт</button>
+      <button id="startReportBtn" style="margin-bottom: 8px;">Начать фотоотчёт</button>
+      <div id="startReportReadyNotice" class="stm-ready-notice" hidden>✓ Все обязательные поля заполнены, подпись сохранена. Можно начинать фотоотчёт.</div>
       <button id="openPostponedBtn" class="secondary" style="margin-bottom: 12px; display: none; background: #fefce8; border: 1px solid #eab308; color: #a16207;">Отложенные отчеты (<span id="postponedCount">0</span>)</button>
       
       <button id="openInventoryBtn" class="secondary" style="margin-bottom: 12px;">Мои материалы</button>
@@ -371,6 +387,7 @@
     <div class="card">
       <div class="flex-btns" style="display: flex; flex-direction: column; gap: 12px;">
         <button id="generateReportBtn" disabled>Сформировать архив</button>
+        <div id="generateReportReadyNotice" class="stm-ready-notice" hidden>✓ Все обязательные данные и фотографии заполнены. Можно сформировать архив.</div>
         
         <div id="manualSendInstructions" class="instruction-box hidden">
           <strong>✓ Архив сохранен!</strong><br>
@@ -1761,6 +1778,8 @@
       state.signatureDataUrl
     );
     if (startButton) startButton.classList.toggle('stm-ready-action', startReady);
+    const startNotice = document.getElementById('startReportReadyNotice');
+    if (startNotice) startNotice.hidden = !startReady;
   }
 
   function updateReportStatusBadge() {
@@ -3500,6 +3519,9 @@
     if (state.archiveFresh) {
       generateBtn.disabled = true;
       generateBtn.classList.remove('stm-ready-action');
+      const archiveNotice = document.getElementById('generateReportReadyNotice');
+      if (archiveNotice) archiveNotice.hidden = true;
+      updateMainValidation();
       return;
     }
 
@@ -3546,6 +3568,9 @@
     const reportReady = Boolean(mainFieldsValid && allPhotosExist && m1 && m2 && m3 && m4 && m5 && m6 && m7);
     generateBtn.disabled = !reportReady;
     generateBtn.classList.toggle('stm-ready-action', reportReady);
+    const archiveNotice = document.getElementById('generateReportReadyNotice');
+    if (archiveNotice) archiveNotice.hidden = !reportReady;
+    updateMainValidation();
   }
 
   function getAppVersionFromFooter() {
