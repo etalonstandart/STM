@@ -1510,7 +1510,8 @@
               date: options.archiveDate,
               reportId: options.reportId,
               sentToFirebase: false,
-              reportShared: false
+              reportShared: false,
+              cloudBackupStatus: 'local-only'
             });
           };
 
@@ -3922,7 +3923,8 @@
         date: archiveDate,
         reportId: reportIdForSave,
         sentToFirebase: false,
-        reportShared: false
+        reportShared: false,
+        cloudBackupStatus: 'local-only'
       };
       const oldIndex = savedArchives.findIndex(item => item.name === savedName);
       if (oldIndex >= 0) savedArchives[oldIndex] = archiveObject;
@@ -4846,15 +4848,18 @@
       multiActionBar.classList.remove('hidden');
       archiveListContainer.style.paddingBottom = "120px";
       document.getElementById('multiSendBtn').innerText = 'Отправить (' + selectedArchives.size + ')';
-      let canDeleteAll = true;
+      let blockedByAge = false;
+      let blockedByBackup = false;
       const TWENTY_DAYS_MS = 20 * 24 * 60 * 60 * 1000;
       const nowMs = Date.now();
       selectedArchives.forEach(selKey => {
         const arch = savedArchives.find(a => (a.nativeURL || a.name) === selKey);
-        if (arch && arch.date && (nowMs - new Date(arch.date).getTime() < TWENTY_DAYS_MS)) canDeleteAll = false;
+        if (arch && arch.cloudBackupStatus !== 'uploaded') blockedByBackup = true;
+        if (arch && arch.date && (nowMs - new Date(arch.date).getTime() < TWENTY_DAYS_MS)) blockedByAge = true;
       });
       const delBtn = document.getElementById('multiDeleteBtn');
-      if (!canDeleteAll) { delBtn.disabled = true; delBtn.innerText = "Блок (<20 дн)"; }
+      if (blockedByBackup) { delBtn.disabled = true; delBtn.innerText = "Нет облачной копии"; }
+      else if (blockedByAge) { delBtn.disabled = true; delBtn.innerText = "Блок (<20 дн)"; }
       else { delBtn.disabled = false; delBtn.innerText = 'Удалить (' + selectedArchives.size + ')'; }
     } else {
       multiActionBar.classList.add('hidden');
@@ -4956,6 +4961,12 @@
 
     if (toDelete.length === 0) {
       showToast("Архивы защищены от удаления (не прошло 20 дней).");
+      return;
+    }
+
+    const withoutCloudBackup = toDelete.filter(archive => archive.cloudBackupStatus !== 'uploaded');
+    if (withoutCloudBackup.length) {
+      showToast('Удаление заблокировано: у выбранных архивов нет подтверждённой облачной копии. Сначала экспортируйте их или дождитесь резервирования.', 7000);
       return;
     }
 
