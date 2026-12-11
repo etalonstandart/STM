@@ -175,6 +175,8 @@
 
       activeMode = safeGet('stm-selected-mode');
       if (!MODES[activeMode]) activeMode = 'population';
+      const startupThemeColor = document.querySelector('meta[name="theme-color"]');
+      if (startupThemeColor) startupThemeColor.setAttribute('content', activeMode === 'commerce' ? '#91b4dd' : '#d78c97');
       loadFrame(activeMode);
 
       async function applyPendingUpdate() {
