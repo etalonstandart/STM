@@ -1534,32 +1534,46 @@
     db = database;
 
     database.onversionchange = () => {
-      // Flush the current draft while the old connection is still available.
-      let pendingSave = Promise.resolve(true);
+      // Start the write transaction synchronously on the old connection
+      // before releasing it for the browser's schema upgrade.
+      let savePromise = Promise.resolve(true);
       if (isAppInitialized && !state.archiveFresh) {
         try {
-          pendingSave = flushDraftSave().then(() => true).catch(error => {
-            console.error('STM: не удалось сохранить черновик перед обновлением базы:', error);
-            return false;
-          });
+          savePromise = writeDraftDataToDatabase(database);
         } catch (error) {
-          pendingSave = Promise.resolve(false);
+          savePromise = Promise.reject(error);
         }
       }
 
-      if (db === database) db = null;
-      try { database.close(); } catch (_) {}
+      savePromise.then(saved => {
+        if (db === database) db = null;
+        try { database.close(); } catch (_) {}
 
-      pendingSave.then(saved => {
         if (saved) {
           showToast('База данных обновлена. Перезапускаем приложение…');
           setTimeout(() => window.location.reload(), 900);
-        } else {
-          showToast('База данных обновляется. Сохранение не подтверждено — не закрывайте страницу; после восстановления проверьте черновик.', 8000);
-          reopenDatabaseConnection().catch(error => {
-            console.error('STM: повторное открытие базы после обновления не удалось:', error);
-          });
+          return;
         }
+
+        showToast('Не удалось подтвердить сохранение черновика перед обновлением базы. Данные оставлены на экране; не закрывайте приложение.', 9000);
+        reopenDatabaseConnection()
+          .then(() => writeCurrentDraftNow())
+          .then(() => showToast('Черновик дополнительно сохранён после обновления базы.', 6000))
+          .catch(error => {
+            console.error('STM: повторное сохранение после обновления базы не удалось:', error);
+            showToast('Сохранение не подтверждено. Не закрывайте страницу и не очищайте данные Safari.', 10000);
+          });
+      }).catch(error => {
+        console.error('STM: ошибка сохранения перед обновлением IndexedDB:', error);
+        if (db === database) db = null;
+        try { database.close(); } catch (_) {}
+        showToast('Не удалось сохранить черновик перед обновлением. Данные оставлены в открытой форме; не закрывайте приложение.', 10000);
+        reopenDatabaseConnection()
+          .then(() => writeCurrentDraftNow())
+          .then(() => showToast('Черновик успешно записан после восстановления базы.', 6000))
+          .catch(reopenError => {
+            console.error('STM: восстановление базы после неудачного versionchange не удалось:', reopenError);
+          });
       });
     };
 
@@ -2092,17 +2106,23 @@
     };
   }
 
-  async function writeCurrentDraftNow() {
-    const database = await getReadyDatabase();
+  function writeDraftDataToDatabase(database) {
     const revisionAtStart = photoDataRevision;
     const saveAssets = photoDataDirty;
     const stores = saveAssets ? ['drafts', 'photo_data'] : ['drafts'];
     const tx = database.transaction(stores, 'readwrite');
     tx.objectStore('drafts').put({ id: 'current', data: buildDraftMetadata(), updatedAt: Date.now() });
     if (saveAssets) tx.objectStore('photo_data').put(buildPhotoDataRecord('current'));
-    await idbTransactionDone(tx);
-    if (saveAssets && revisionAtStart === photoDataRevision) photoDataDirty = false;
-    return true;
+
+    return idbTransactionDone(tx).then(() => {
+      if (saveAssets && revisionAtStart === photoDataRevision) photoDataDirty = false;
+      return true;
+    });
+  }
+
+  async function writeCurrentDraftNow() {
+    const database = await getReadyDatabase();
+    return writeDraftDataToDatabase(database);
   }
 
   function enqueueDraftWrite() {
