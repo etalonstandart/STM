@@ -2240,6 +2240,7 @@
           try {
             const recs = await idbGetAll('pending_sync');
             if (recs.length > 0) syncPendingRecords();
+            await retryPendingCloudUploads();
           } catch (err) {}
         }, 15000);
       }
@@ -5286,6 +5287,10 @@
     const withoutCloudBackup = toDelete.filter(archive => archive.cloudBackupStatus !== 'uploaded');
     if (withoutCloudBackup.length) {
       showToast('Удаление заблокировано: у выбранных архивов нет подтверждённой облачной копии. Сначала экспортируйте их или дождитесь резервирования.', 7000);
+      return;
+    }
+    if (toDelete.some(archive => archive.storagePath) && !fbStorage) {
+      showToast('Нет соединения с Firebase Storage. Архивы оставлены на устройстве.', 6500);
       return;
     }
 
