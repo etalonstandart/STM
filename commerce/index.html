@@ -181,6 +181,22 @@
   .archive-item.selected { border-color: var(--stm-active); }
 </style>
 
+<style id="stm-archive-backup-notice-style">
+  .stm-archive-backup-notice {
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+    margin:0 0 12px;
+    padding:10px 12px;
+    border:1px solid #e8c987;
+    border-radius:11px;
+    background:#fff9e9;
+    color:#76541c;
+    font-size:.76rem;
+    line-height:1.38;
+  }
+  .stm-archive-backup-notice strong { font-weight:700; }
+</style>
 <style id="stm-data-readiness-notices">
   .stm-ready-notice {
     margin: 0 4px 12px;
@@ -471,6 +487,10 @@
   <div id="archiveScreen" class="hidden">
     <div class="card">
       <h2>▶ Сохраненные архивы</h2>
+      <div class="stm-archive-backup-notice">
+        <strong>Важно: архивы пока хранятся на этом iPhone.</strong>
+        <span>Не очищайте данные Safari и не удаляйте данные сайта. Для отдельной копии используйте «Экспорт всех архивов». Облачное резервирование ZIP-файлов ещё не подключено.</span>
+      </div>
       <div id="archiveListContainer" class="archive-list"></div>
       <button id="exportAllArchivesBtn" class="secondary" style="margin-top: 16px;">Экспорт всех архивов</button>
       <button id="backFromArchivesBtn" class="secondary" style="margin-top: 16px;">Назад</button>
