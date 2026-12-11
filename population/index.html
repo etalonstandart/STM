@@ -1188,16 +1188,20 @@
   }
 
   const firebaseConfig = {
-    apiKey: "AIzaSyCofoBIWqUX_P8pQUIKKbitEG2GTbXT7Ak",
-    authDomain: "botstm100.firebaseapp.com",
-    databaseURL: "https://botstm100-default-rtdb.europe-west1.firebasedatabase.app",
-    projectId: "botstm100",
-    storageBucket: "botstm100.firebasestorage.app",
-    messagingSenderId: "462080340216",
-    appId: "1:462080340216:web:c452983a1501f0bf170b0d"
+    apiKey: "AIzaSyBWAkS2J78l6H9kZLTtM0hrRU9X1jXtj98",
+    authDomain: "stm-pwa.firebaseapp.com",
+    databaseURL: "https://stm-pwa-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId: "stm-pwa",
+    storageBucket: "stm-pwa.firebasestorage.app",
+    messagingSenderId: "93268837917",
+    appId: "1:93268837917:web:facce16b5ca279097568f4"
   };
+  const FIRM_AUTH_UID = "rRgMdOWEmfPykCRTQWzohcRn3oF2";
+  const APP_MODE = "population";
 
   let fbDb = null;
+  let fbStorage = null;
+  let firebaseAuthObserverInstalled = false;
   let firebaseSdkLoading = false;
   let firebaseSdkRetryTimer = null;
   let firebaseConnectionRef = null;
@@ -1218,20 +1222,26 @@
     const loadScript = src => new Promise((resolve, reject) => {
       const existing = Array.from(document.scripts).find(script => script.src === src);
       if (existing && existing.dataset.loadState === 'loaded') { resolve(); return; }
-      const script = document.createElement('script');
+      const script = existing || document.createElement('script');
       script.src = src;
       script.async = true;
       script.onload = () => { script.dataset.loadState = 'loaded'; resolve(); };
       script.onerror = () => { script.remove(); reject(new Error('Не удалось загрузить ' + src)); };
-      document.head.appendChild(script);
+      if (!existing) document.head.appendChild(script);
     });
-    const appUrl = 'https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js';
-    const databaseUrl = 'https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js';
+    const baseUrl = 'https://www.gstatic.com/firebasejs/9.23.0/';
+    const appUrl = baseUrl + 'firebase-app-compat.js';
+    const authUrl = baseUrl + 'firebase-auth-compat.js';
+    const databaseUrl = baseUrl + 'firebase-database-compat.js';
+    const storageUrl = baseUrl + 'firebase-storage-compat.js';
     Promise.resolve()
       .then(() => (typeof firebase !== 'undefined' && firebase.apps ? true : loadScript(appUrl)))
+      .then(() => (typeof firebase !== 'undefined' && typeof firebase.auth === 'function' ? true : loadScript(authUrl)))
       .then(() => (typeof firebase !== 'undefined' && typeof firebase.database === 'function' ? true : loadScript(databaseUrl)))
+      .then(() => (typeof firebase !== 'undefined' && typeof firebase.storage === 'function' ? true : loadScript(storageUrl)))
       .then(() => initFirebase())
       .catch(err => {
+        console.error('STM: не удалось загрузить Firebase SDK:', err);
         if (firebaseSdkRetryTimer) clearTimeout(firebaseSdkRetryTimer);
         firebaseSdkRetryTimer = setTimeout(() => {
           firebaseSdkRetryTimer = null;
@@ -1242,31 +1252,57 @@
   }
 
   function initFirebase() {
-    if (typeof firebase === 'undefined' || typeof firebase.database !== 'function') {
+    if (typeof firebase === 'undefined' ||
+        typeof firebase.database !== 'function' ||
+        typeof firebase.auth !== 'function' ||
+        typeof firebase.storage !== 'function') {
       if (navigator.onLine) loadFirebaseSdk();
       return;
     }
     try {
       if (!firebase.apps || firebase.apps.length === 0) firebase.initializeApp(firebaseConfig);
-      fbDb = firebase.database();
-      if (!firebaseConnectionRef) {
-        firebaseConnectionRef = fbDb.ref('.info/connected');
-        firebaseConnectionListener = snap => {
-          if (snap.val() === true) {
-            syncPendingRecords();
-            if (!document.getElementById('inventoryScreen').classList.contains('hidden')) {
-              loadMyInventoryOperations();
-            }
+      if (firebaseAuthObserverInstalled) return;
+      firebaseAuthObserverInstalled = true;
+      firebase.auth().onAuthStateChanged(user => {
+        if (!user || user.uid !== FIRM_AUTH_UID) {
+          fbDb = null;
+          fbStorage = null;
+          pendingSyncRequested = true;
+          return;
+        }
+        try {
+          fbDb = firebase.database();
+          fbStorage = firebase.storage();
+          if (!firebaseConnectionRef) {
+            firebaseConnectionRef = fbDb.ref('.info/connected');
+            firebaseConnectionListener = snap => {
+              if (snap.val() === true) {
+                syncPendingRecords();
+                retryPendingCloudUploads().catch(error => {
+                  console.warn('STM: не удалось запустить повторную загрузку архивов:', error);
+                });
+                if (!document.getElementById('inventoryScreen').classList.contains('hidden')) {
+                  loadMyInventoryOperations();
+                }
+              }
+            };
+            firebaseConnectionRef.on('value', firebaseConnectionListener);
           }
-        };
-        firebaseConnectionRef.on('value', firebaseConnectionListener);
-      }
-      if (pendingSyncRequested || navigator.onLine) {
-        pendingSyncRequested = false;
-        syncPendingRecords();
-      }
+          if (pendingSyncRequested || navigator.onLine) {
+            pendingSyncRequested = false;
+            syncPendingRecords();
+          }
+          dbReady.then(() => retryPendingCloudUploads()).catch(() => {});
+        } catch (err) {
+          fbDb = null;
+          fbStorage = null;
+          pendingSyncRequested = true;
+          console.error('STM: ошибка инициализации сервисов Firebase:', err);
+        }
+      });
     } catch (err) {
       pendingSyncRequested = true;
+      console.error('STM: ошибка инициализации Firebase:', err);
     }
   }
 
@@ -1511,7 +1547,7 @@
               reportId: options.reportId,
               sentToFirebase: false,
               reportShared: false,
-              cloudBackupStatus: 'local-only'
+              cloudBackupStatus: 'pending'
             });
           };
 
@@ -1581,6 +1617,94 @@
       bytes[i] = binary_string.charCodeAt(i);
     }
     return bytes;
+  }
+
+  const cloudUploadInProgress = new Set();
+  let cloudUploadRetryRunning = false;
+
+  async function uploadArchiveToStorageByName(archiveName) {
+    if (!fbStorage || !navigator.onLine || !firebase.auth().currentUser ||
+        firebase.auth().currentUser.uid !== FIRM_AUTH_UID) return false;
+    if (cloudUploadInProgress.has(archiveName)) return false;
+    cloudUploadInProgress.add(archiveName);
+
+    try {
+      const archive = await idbGet('archives', archiveName);
+      if (!archive || !archive.base64) throw new Error('Локальный ZIP-архив не найден.');
+      if (archive.cloudBackupStatus === 'uploaded' && archive.storagePath) return true;
+
+      const zipBytes = base64ToUint8(archive.base64);
+      const zipBlob = new Blob([zipBytes], { type: 'application/zip' });
+      if (zipBlob.size >= 100 * 1024 * 1024) {
+        throw new Error('Архив превышает допустимый размер 100 МБ.');
+      }
+
+      const safeId = String(archive.reportId || archive.name)
+        .replace(/[^a-zA-Z0-9._-]/g, '_')
+        .slice(0, 120);
+      const storagePath = 'reports/' + APP_MODE + '/' + safeId + '.zip';
+      const storageRef = fbStorage.ref().child(storagePath);
+      await storageRef.put(zipBlob, {
+        contentType: 'application/zip',
+        customMetadata: {
+          reportId: String(archive.reportId || ''),
+          archiveName: String(archive.name || ''),
+          appMode: APP_MODE
+        }
+      });
+
+      const updatedArchive = Object.assign({}, archive, {
+        cloudBackupStatus: 'uploaded',
+        storagePath,
+        cloudBackupAt: new Date().toISOString(),
+        cloudBackupError: ''
+      });
+      await idbPut('archives', updatedArchive);
+
+      const metadata = savedArchives.find(item => item.name === archiveName);
+      if (metadata) Object.assign(metadata, {
+        cloudBackupStatus: 'uploaded',
+        storagePath,
+        cloudBackupAt: updatedArchive.cloudBackupAt
+      });
+      if (!archiveScreen.classList.contains('hidden')) renderArchiveList();
+      updateReportsCounters();
+      showToast('ZIP-архив сохранён в защищённом Firebase Storage.');
+      return true;
+    } catch (error) {
+      try {
+        const archive = await idbGet('archives', archiveName);
+        if (archive) {
+          archive.cloudBackupStatus = 'pending';
+          archive.cloudBackupError = String(error && error.message || 'Ошибка загрузки');
+          await idbPut('archives', archive);
+        }
+      } catch (_) {}
+      console.warn('STM: ZIP остался локально; облачная загрузка будет повторена:', error);
+      showToast('Отчёт сохранён на устройстве. Загрузка в облако повторится после восстановления соединения.', 6500);
+      return false;
+    } finally {
+      cloudUploadInProgress.delete(archiveName);
+    }
+  }
+
+  async function retryPendingCloudUploads() {
+    if (cloudUploadRetryRunning || !fbStorage || !navigator.onLine) return;
+    if (!firebase.auth().currentUser || firebase.auth().currentUser.uid !== FIRM_AUTH_UID) return;
+    cloudUploadRetryRunning = true;
+    try {
+      const keys = await idbGetAllKeys('archives');
+      for (const archiveName of keys || []) {
+        const archive = await idbGet('archives', archiveName);
+        if (archive && archive.cloudBackupStatus === 'pending') {
+          await uploadArchiveToStorageByName(archiveName);
+        }
+      }
+    } catch (error) {
+      console.warn('STM: очередь облачного резервирования пока недоступна:', error);
+    } finally {
+      cloudUploadRetryRunning = false;
+    }
   }
 
   const DB_NAME = 'STM_POPULATION_DB';
@@ -2107,6 +2231,7 @@
     pendingSyncRequested = false;
     if (fbDb) syncPendingRecords();
     else loadFirebaseSdk();
+    retryPendingCloudUploads().catch(() => {});
     if (!document.getElementById('inventoryScreen').classList.contains('hidden')) loadMyInventoryOperations();
   });
   window.addEventListener('offline', () => {
@@ -3924,7 +4049,7 @@
         reportId: reportIdForSave,
         sentToFirebase: false,
         reportShared: false,
-        cloudBackupStatus: 'local-only'
+        cloudBackupStatus: 'pending'
       };
       const oldIndex = savedArchives.findIndex(item => item.name === savedName);
       if (oldIndex >= 0) savedArchives[oldIndex] = archiveObject;
@@ -3937,7 +4062,8 @@
       updateReportStatusBadge();
       updateReportsCounters();
       syncPendingRecords();
-      showToast('Архив сформирован и сохранен.');
+      uploadArchiveToStorageByName(savedName).catch(() => {});
+      showToast('Архив сформирован и сохранен. Начата облачная резервная копия.');
       if (reportScreen) {
         reportScreen.style.pointerEvents = '';
         reportScreen.removeAttribute('aria-busy');
@@ -4724,7 +4850,9 @@
               sentToFirebase: Boolean(archive.sentToFirebase),
               reportShared: Boolean(archive.reportShared),
               sharedAt: archive.sharedAt || null,
-              cloudBackupStatus: archive.cloudBackupStatus || 'local-only'
+              cloudBackupStatus: archive.cloudBackupStatus || 'local-only',
+              storagePath: archive.storagePath || '',
+              cloudBackupAt: archive.cloudBackupAt || ''
             });
 
             // Move one record at a time. ZIP Base64 payloads are deliberately
@@ -4817,7 +4945,12 @@
         
         const TWENTY_DAYS_MS = 20 * 24 * 60 * 60 * 1000;
         const isProtected = archive.date ? (Date.now() - new Date(archive.date).getTime() < TWENTY_DAYS_MS) : false;
-        const badgeHtml = isProtected ? '<div style="font-size:0.75rem; color:#ef4444; margin-top:4px;">🔒 Удаление через 20 дней</div>' : '';
+        const ageBadgeHtml = isProtected ? '<div style="font-size:0.75rem; color:#ef4444; margin-top:4px;">🔒 Удаление через 20 дней</div>' : '';
+        const cloudBadgeHtml = archive.cloudBackupStatus === 'uploaded'
+          ? '<div style="font-size:0.75rem; color:#15803d; margin-top:4px;">☁️ Облачная копия сохранена</div>'
+          : (archive.cloudBackupStatus === 'pending'
+            ? '<div style="font-size:0.75rem; color:#b45309; margin-top:4px;">⏳ Ожидается облачная копия</div>' : '');
+        const badgeHtml = ageBadgeHtml + cloudBadgeHtml;
         
         const info = document.createElement('div');
         info.className = 'archive-info';
@@ -4971,6 +5104,15 @@
     }
 
     try {
+      for (const archive of toDelete) {
+        if (archive.storagePath && fbStorage) {
+          try {
+            await fbStorage.ref().child(archive.storagePath).delete();
+          } catch (storageError) {
+            if (!storageError || storageError.code !== 'storage/object-not-found') throw storageError;
+          }
+        }
+      }
       const database = await getReadyDatabase();
       const tx = database.transaction("archives", "readwrite");
       const store = tx.objectStore("archives");
