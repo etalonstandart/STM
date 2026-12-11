@@ -692,6 +692,268 @@
     }
   }
 
+  function openLegacyDatabaseIfPresent() {
+    return new Promise(resolve => {
+      let databaseWasCreated = false;
+      let settled = false;
+      const finish = value => {
+        if (settled) return;
+        settled = true;
+        resolve(value || null);
+      };
+
+      try {
+        const request = indexedDB.open('EtalonPWA_DB');
+
+        request.onupgradeneeded = event => {
+          // Opening a non-existing legacy database would create an empty one.
+          // Abort that upgrade immediately so we never create a fake source DB.
+          if (event.oldVersion === 0) {
+            databaseWasCreated = true;
+            try { event.target.transaction.abort(); } catch (_) {}
+          }
+        };
+
+        request.onsuccess = () => {
+          if (databaseWasCreated) {
+            try { request.result.close(); } catch (_) {}
+            finish(null);
+            return;
+          }
+          finish(request.result);
+        };
+
+        request.onerror = () => finish(null);
+        request.onblocked = () => finish(null);
+      } catch (_) {
+        finish(null);
+      }
+    });
+  }
+
+  function classifyLegacyArchive(record) {
+    const text = String(record && record.text || '');
+    if (/•\\s*Мощность\\s*:/i.test(text)) return 'commerce';
+
+    const hasPopulationIdentity =
+      /•\\s*Объект\\s*:\\s*Частный дом/i.test(text) &&
+      /•\\s*Должность\\s*:\\s*Собственник/i.test(text);
+
+    if (hasPopulationIdentity) return 'population';
+
+    const hasCommerceIdentity =
+      /•\\s*Объект\\s*:/i.test(text) &&
+      /•\\s*Должность\\s*:/i.test(text) &&
+      !/•\\s*Объект\\s*:\\s*Частный дом/i.test(text);
+
+    if (hasCommerceIdentity) return 'commerce';
+    return 'both';
+  }
+
+  function classifyLegacyReportData(data, photoData) {
+    if (!data || typeof data !== 'object') return null;
+
+    const powerValues = [
+      data.totalPower, data.powerKw, data.powerM3, data.powerPg
+    ];
+    const hasPower = powerValues.some(value =>
+      value !== undefined && value !== null && String(value).trim() !== '' &&
+      (parseFloat(String(value).replace(',', '.')) || 0) > 0
+    );
+    const hasGasPhotos = Boolean(photoData && Array.isArray(photoData.gasPhotos) && photoData.gasPhotos.length);
+    const objectName = String(data.objectName || '').trim();
+    const role = String(data.consumerRole || data.position || '').trim();
+
+    if (hasPower || hasGasPhotos || (objectName && objectName !== 'Частный дом') ||
+        (role && role !== 'Собственник')) {
+      return 'commerce';
+    }
+    if (objectName === 'Частный дом' || role === 'Собственник') return 'population';
+    return null;
+  }
+
+  async function readLegacyDatabaseSnapshot(database) {
+    const availableStores = ['archives', 'drafts', 'photo_data', 'pending_sync', 'settings', 'inventory_cache']
+      .filter(name => database.objectStoreNames.contains(name));
+
+    if (!availableStores.length) return {};
+
+    return new Promise((resolve, reject) => {
+      const snapshot = {};
+      let transaction;
+
+      try {
+        transaction = database.transaction(availableStores, 'readonly');
+      } catch (error) {
+        reject(error);
+        return;
+      }
+
+      availableStores.forEach(name => {
+        const request = transaction.objectStore(name).getAll();
+        request.onsuccess = () => { snapshot[name] = request.result || []; };
+        request.onerror = () => reject(request.error || new Error('Не удалось прочитать старое хранилище: ' + name));
+      });
+
+      transaction.oncomplete = () => resolve(snapshot);
+      transaction.onerror = () => reject(transaction.error || new Error('Ошибка чтения старой базы'));
+      transaction.onabort = () => reject(transaction.error || new Error('Чтение старой базы отменено'));
+    });
+  }
+
+  async function importLegacyDataFromSharedDatabase() {
+    const markerKey = 'stmLegacySharedDatabaseImportedV1';
+    const currentMarker = await idbGet('settings', markerKey);
+    if (currentMarker && currentMarker.value) return;
+
+    const legacyDatabase = await openLegacyDatabaseIfPresent();
+    if (!legacyDatabase) return;
+
+    let snapshot;
+    try {
+      snapshot = await readLegacyDatabaseSnapshot(legacyDatabase);
+    } catch (error) {
+      console.warn('STM: не удалось безопасно прочитать старую общую базу. Источник оставлен без изменений:', error);
+      try { legacyDatabase.close(); } catch (_) {}
+      return;
+    }
+
+    try { legacyDatabase.close(); } catch (_) {}
+
+    const oldArchives = snapshot.archives || [];
+    const oldDrafts = snapshot.drafts || [];
+    const oldPhotos = snapshot.photo_data || [];
+    const oldPending = snapshot.pending_sync || [];
+    const oldSettings = snapshot.settings || [];
+    const oldInventory = snapshot.inventory_cache || [];
+
+    const photoById = new Map(oldPhotos.map(item => [String(item.id), item]));
+    const legacyCurrentDraft = oldDrafts.find(item => String(item.id) === 'current');
+    const legacyCurrentPhotos = photoById.get('current') || null;
+    const targetMode = document.documentElement.dataset.stmMode || 'population';
+
+    const matchingArchives = oldArchives.filter(record => {
+      const archiveMode = classifyLegacyArchive(record);
+      return archiveMode === targetMode || archiveMode === 'both';
+    });
+
+    const matchingPending = oldPending.filter(record => {
+      if (record && record.customPath && String(record.customPath).startsWith('inventory_operations/')) {
+        return true;
+      }
+      const mode = classifyLegacyReportData(record && record.data, null);
+      return mode === targetMode;
+    });
+
+    const legacyDraftMode = legacyCurrentDraft
+      ? classifyLegacyReportData(legacyCurrentDraft.data, legacyCurrentPhotos)
+      : null;
+
+    const database = await getReadyDatabase();
+    const stores = ['archives', 'pending_sync', 'drafts', 'photo_data', 'settings', 'inventory_cache'];
+    const tx = database.transaction(stores, 'readwrite');
+    const archiveStore = tx.objectStore('archives');
+    const pendingStore = tx.objectStore('pending_sync');
+    const draftStore = tx.objectStore('drafts');
+    const photoStore = tx.objectStore('photo_data');
+    const settingsStore = tx.objectStore('settings');
+    const inventoryStore = tx.objectStore('inventory_cache');
+
+    let archivesImported = 0;
+    let pendingImported = 0;
+
+    // Import each completed ZIP only when the target database does not already
+    // contain a record with that exact filename. Never overwrite new records.
+    matchingArchives.forEach(record => {
+      if (!record || !record.name) return;
+      const existing = archiveStore.get(record.name);
+      existing.onsuccess = () => {
+        if (existing.result) return;
+        archiveStore.put(Object.assign({}, record, {
+          legacyImportedFrom: 'EtalonPWA_DB',
+          legacyImportedAt: Date.now()
+        }));
+        archivesImported++;
+      };
+    });
+
+    // Copy old pending records with fresh local auto-increment IDs. The source
+    // database remains untouched; report IDs and custom paths stay unchanged.
+    pendingStore.getAll().onsuccess = event => {
+      const currentPending = event.target.result || [];
+      matchingPending.forEach(record => {
+        if (!record || !record.data) return;
+        const key = pendingRecordKey(record);
+        const duplicate = key && currentPending.some(item => pendingRecordKey(item) === key);
+        if (duplicate) return;
+
+        const copy = Object.assign({}, record);
+        delete copy.id;
+        copy.legacyImportedFrom = 'EtalonPWA_DB';
+        pendingStore.add(copy);
+        pendingImported++;
+      });
+    };
+
+    // Restore the old current draft only if its mode can be identified with
+    // confidence. Otherwise it remains in the untouched legacy DB for manual
+    // recovery rather than being loaded into the wrong form.
+    if (legacyCurrentDraft && legacyDraftMode === targetMode) {
+      const currentDraftRequest = draftStore.get('current');
+      currentDraftRequest.onsuccess = () => {
+        if (!currentDraftRequest.result) {
+          draftStore.put(Object.assign({}, legacyCurrentDraft, {
+            id: 'current',
+            legacyImportedFrom: 'EtalonPWA_DB'
+          }));
+          if (legacyCurrentPhotos) {
+            const currentPhotoRequest = photoStore.get('current');
+            currentPhotoRequest.onsuccess = () => {
+              if (!currentPhotoRequest.result) {
+                photoStore.put(Object.assign({}, legacyCurrentPhotos, { id: 'current' }));
+              }
+            };
+          }
+        }
+      };
+    }
+
+    const oldInstaller = oldSettings.find(item => item && item.key === 'installerName');
+    if (oldInstaller && oldInstaller.value) {
+      const installerRequest = settingsStore.get('installerName');
+      installerRequest.onsuccess = () => {
+        if (!installerRequest.result) settingsStore.put(oldInstaller);
+      };
+    }
+
+    oldInventory.forEach(record => {
+      if (!record || !record.id) return;
+      const existing = inventoryStore.get(record.id);
+      existing.onsuccess = () => {
+        if (!existing.result) inventoryStore.put(record);
+      };
+    });
+
+    settingsStore.put({
+      key: markerKey,
+      value: true,
+      importedAt: Date.now(),
+      archivesImported: matchingArchives.length,
+      pendingImported: matchingPending.length,
+      draftMode: legacyDraftMode || 'not-imported'
+    });
+
+    await idbTransactionDone(tx);
+
+    if (archivesImported || pendingImported) {
+      showToast('Старые архивы и очередь перенесены в STM. Исходная база сохранена.', 5500);
+    }
+    if (legacyCurrentDraft && legacyDraftMode && legacyDraftMode !== targetMode) {
+      // The other module performs the matching import into its own database.
+      console.info('STM: старый черновик относится к режиму', legacyDraftMode);
+    }
+  }
+
   async function requestPersistentStorage() {
     if (!navigator.storage || typeof navigator.storage.persist !== 'function') return false;
     try {
@@ -1519,6 +1781,7 @@
     if (isAppInitialized) return;
     try {
       await dbReady;
+      await importLegacyDataFromSharedDatabase();
       await migrateLegacySettings();
       await requestPersistentStorage();
       await checkDraft();
