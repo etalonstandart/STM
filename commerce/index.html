@@ -1187,14 +1187,58 @@
 
   function attachDatabaseConnection(database) {
     db = database;
+
     database.onversionchange = () => {
+      // Flush the current draft while the old connection is still available.
+      let pendingSave = Promise.resolve(true);
+      if (isAppInitialized && !state.archiveFresh) {
+        try {
+          pendingSave = flushDraftSave().then(() => true).catch(error => {
+            console.error('STM: не удалось сохранить черновик перед обновлением базы:', error);
+            return false;
+          });
+        } catch (error) {
+          pendingSave = Promise.resolve(false);
+        }
+      }
+
+      if (db === database) db = null;
       try { database.close(); } catch (_) {}
-      if (db === database) db = null;
-      showToast('Локальная база обновляется. Повторно откройте раздел архивов.');
+
+      pendingSave.then(saved => {
+        if (saved) {
+          showToast('База данных обновлена. Перезапускаем приложение…');
+          setTimeout(() => window.location.reload(), 900);
+        } else {
+          showToast('База данных обновляется. Сохранение не подтверждено — не закрывайте страницу; после восстановления проверьте черновик.', 8000);
+          reopenDatabaseConnection().catch(error => {
+            console.error('STM: повторное открытие базы после обновления не удалось:', error);
+          });
+        }
+      });
     };
+
     database.onclose = () => {
-      if (db === database) db = null;
+      if (db !== database) return;
+      db = null;
+
+      if (!isAppInitialized) return;
+
+      showToast('Соединение с локальной базой прервалось. Восстанавливаем…', 5000);
+      reopenDatabaseConnection().then(async () => {
+        showToast('Соединение с локальной базой восстановлено.', 2500);
+        const archiveScreen = document.getElementById('archiveScreen');
+        if (archiveScreen && !archiveScreen.classList.contains('hidden')) {
+          await loadArchives();
+        } else if (!state.archiveFresh) {
+          await flushDraftSave();
+        }
+      }).catch(error => {
+        console.error('STM: автоматическое восстановление IndexedDB не удалось:', error);
+        showToast('Не удалось восстановить локальную базу. Не закрывайте приложение; повторите открытие раздела или перезапустите его.', 8000);
+      });
     };
+
     return database;
   }
 
