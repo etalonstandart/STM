@@ -1291,20 +1291,51 @@
   function updateMainValidation() {
     ['objectName', 'address', 'consumerRole', 'consumerName', 'accountNumber'].forEach(id => {
       const el = document.getElementById(id);
-      if(el) el.classList.toggle('valid', Boolean(state[id] && state[id].trim() !== ''));
+      if (el) el.classList.toggle('valid', Boolean(state[id] && String(state[id]).trim() !== ''));
     });
-    const cName = document.getElementById('cityName'); if(cName) cName.classList.toggle('valid', state.cityName !== '');
-    const mModel = document.getElementById('meterModel'); if(mModel) mModel.classList.toggle('valid', state.meterModel !== '');
-    const uirgGrp = document.getElementById('uirgWrapper'); if (uirgGrp) uirgGrp.classList.toggle('valid', state.uirgLocation !== '');
-    const pValid = (parseFloat(state.powerKw)||0) > 0 || (parseFloat(state.powerM3)||0) > 0 || (parseFloat(state.powerPg)||0) > 0;
-    document.getElementById('powerKw').classList.toggle('valid', pValid);
-    document.getElementById('powerM3').classList.toggle('valid', pValid);
-    document.getElementById('powerPg').classList.toggle('valid', pValid);
-    const sigWrap = document.getElementById('signatureWrapper');
-    if(sigWrap) {
-      sigWrap.classList.toggle('valid', !!state.signatureDataUrl);
+
+    const city = document.getElementById('cityName');
+    if (city) city.classList.toggle('valid', state.cityName !== '');
+
+    const model = document.getElementById('meterModel');
+    if (model) model.classList.toggle('valid', state.meterModel !== '');
+
+    const location = document.getElementById('uirgWrapper');
+    if (location) location.classList.toggle('valid', state.uirgLocation !== '');
+
+    const powerValid =
+      (parseFloat(String(state.powerKw || '').replace(',', '.')) || 0) > 0 ||
+      (parseFloat(String(state.powerM3 || '').replace(',', '.')) || 0) > 0 ||
+      (parseFloat(String(state.powerPg || '').replace(',', '.')) || 0) > 0;
+
+    ['powerKw', 'powerM3', 'powerPg'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('valid', powerValid);
+    });
+
+    const signature = document.getElementById('signatureWrapper');
+    if (signature) {
+      signature.classList.toggle('valid', Boolean(state.signatureDataUrl));
       updateSignaturePreview();
     }
+
+    const startButton = document.getElementById('startReportBtn');
+    const startReady = Boolean(
+      state.cityName &&
+      String(state.objectName || '').trim() &&
+      String(state.address || '').trim() &&
+      state.uirgLocation &&
+      state.installerName &&
+      state.meterModel &&
+      String(state.consumerRole || '').trim() &&
+      String(state.consumerName || '').trim() &&
+      String(state.accountNumber || '').trim() &&
+      powerValid &&
+      Array.isArray(state.gasPhotos) &&
+      state.gasPhotos.length > 0 &&
+      state.signatureDataUrl
+    );
+    if (startButton) startButton.classList.toggle('stm-ready-action', startReady);
   }
 
   function updateReportStatusBadge() {
@@ -3132,6 +3163,7 @@
   function validateForm() {
     if (state.archiveFresh) {
       generateBtn.disabled = true;
+      generateBtn.classList.remove('stm-ready-action');
       return;
     }
 
@@ -3181,7 +3213,9 @@
     }
 
     const m5 = state.serialNumber !== ''; const m6 = state.newGasDirection !== ''; const m7 = state.simCardNumber !== '';
-    generateBtn.disabled = !(mainFieldsValid && allPhotosExist && m1 && m2 && m3 && m4 && m5 && m6 && m7); 
+    const reportReady = Boolean(mainFieldsValid && allPhotosExist && m1 && m2 && m3 && m4 && m5 && m6 && m7);
+    generateBtn.disabled = !reportReady;
+    generateBtn.classList.toggle('stm-ready-action', reportReady);
   }
 
   function getAppVersionFromFooter() {
