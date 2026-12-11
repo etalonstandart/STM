@@ -1037,10 +1037,10 @@
     }
   }
 
-  function saveArchiveAndOutboxAtomically(options) {
-    if (!db) return Promise.reject(new Error('IndexedDB недоступна'));
+  async function saveArchiveAndOutboxAtomically(options) {
+    const database = await getReadyDatabase();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(['archives', 'pending_sync', 'drafts', 'photo_data', 'inventory_cache'], 'readwrite');
+      const tx = database.transaction(['archives', 'pending_sync', 'drafts', 'photo_data', 'inventory_cache'], 'readwrite');
       const archiveStore = tx.objectStore('archives');
       const pendingStore = tx.objectStore('pending_sync');
       const draftStore = tx.objectStore('drafts');
@@ -1765,18 +1765,17 @@
     };
   }
 
-  function writeCurrentDraftNow() {
-    if (!db) return Promise.reject(new Error('IndexedDB ещё не готова'));
+  async function writeCurrentDraftNow() {
+    const database = await getReadyDatabase();
     const revisionAtStart = photoDataRevision;
     const saveAssets = photoDataDirty;
     const stores = saveAssets ? ['drafts', 'photo_data'] : ['drafts'];
-    const tx = db.transaction(stores, 'readwrite');
+    const tx = database.transaction(stores, 'readwrite');
     tx.objectStore('drafts').put({ id: 'current', data: buildDraftMetadata(), updatedAt: Date.now() });
     if (saveAssets) tx.objectStore('photo_data').put(buildPhotoDataRecord('current'));
-    return idbTransactionDone(tx).then(() => {
-      if (saveAssets && revisionAtStart === photoDataRevision) photoDataDirty = false;
-      return true;
-    });
+    await idbTransactionDone(tx);
+    if (saveAssets && revisionAtStart === photoDataRevision) photoDataDirty = false;
+    return true;
   }
 
   function enqueueDraftWrite() {
@@ -1840,8 +1839,8 @@
   }
 
   async function clearDraft() {
-    if (!db) throw new Error('IndexedDB ещё не готова');
-    const tx = db.transaction(['drafts', 'photo_data'], 'readwrite');
+    const database = await getReadyDatabase();
+    const tx = database.transaction(['drafts', 'photo_data'], 'readwrite');
     tx.objectStore('drafts').delete('current');
     tx.objectStore('photo_data').delete('current');
     await idbTransactionDone(tx);
