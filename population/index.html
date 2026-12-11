@@ -731,20 +731,74 @@
     });
   }
 
+  function readLegacyRecord(database, storeName, key) {
+    return new Promise((resolve, reject) => {
+      let tx;
+      let value;
+      try {
+        tx = database.transaction(storeName, 'readonly');
+        const request = tx.objectStore(storeName).get(key);
+        request.onsuccess = () => { value = request.result; };
+        request.onerror = () => reject(request.error || new Error('Не удалось прочитать старую запись: ' + storeName));
+        tx.oncomplete = () => resolve(value);
+        tx.onerror = () => reject(tx.error || new Error('Ошибка чтения старого хранилища: ' + storeName));
+        tx.onabort = () => reject(tx.error || new Error('Чтение старого хранилища отменено: ' + storeName));
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+
+  function readLegacyKeys(database, storeName) {
+    return new Promise((resolve, reject) => {
+      let tx;
+      let keys = [];
+      try {
+        tx = database.transaction(storeName, 'readonly');
+        const request = tx.objectStore(storeName).getAllKeys();
+        request.onsuccess = () => { keys = request.result || []; };
+        request.onerror = () => reject(request.error || new Error('Не удалось получить ключи старого хранилища: ' + storeName));
+        tx.oncomplete = () => resolve(keys);
+        tx.onerror = () => reject(tx.error || new Error('Ошибка чтения ключей старого хранилища: ' + storeName));
+        tx.onabort = () => reject(tx.error || new Error('Чтение ключей отменено: ' + storeName));
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+
+  function readLegacyAll(database, storeName) {
+    return new Promise((resolve, reject) => {
+      let tx;
+      let values = [];
+      try {
+        tx = database.transaction(storeName, 'readonly');
+        const request = tx.objectStore(storeName).getAll();
+        request.onsuccess = () => { values = request.result || []; };
+        request.onerror = () => reject(request.error || new Error('Не удалось прочитать старое хранилище: ' + storeName));
+        tx.oncomplete = () => resolve(values);
+        tx.onerror = () => reject(tx.error || new Error('Ошибка чтения старого хранилища: ' + storeName));
+        tx.onabort = () => reject(tx.error || new Error('Чтение старого хранилища отменено: ' + storeName));
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+
   function classifyLegacyArchive(record) {
     const text = String(record && record.text || '');
-    if (/•\\s*Мощность\\s*:/i.test(text)) return 'commerce';
+    if (/•\s*Мощность\s*:/i.test(text)) return 'commerce';
 
     const hasPopulationIdentity =
-      /•\\s*Объект\\s*:\\s*Частный дом/i.test(text) &&
-      /•\\s*Должность\\s*:\\s*Собственник/i.test(text);
+      /•\s*Объект\s*:\s*Частный дом/i.test(text) &&
+      /•\s*Должность\s*:\s*Собственник/i.test(text);
 
     if (hasPopulationIdentity) return 'population';
 
     const hasCommerceIdentity =
-      /•\\s*Объект\\s*:/i.test(text) &&
-      /•\\s*Должность\\s*:/i.test(text) &&
-      !/•\\s*Объект\\s*:\\s*Частный дом/i.test(text);
+      /•\s*Объект\s*:/i.test(text) &&
+      /•\s*Должность\s*:/i.test(text) &&
+      !/•\s*Объект\s*:\s*Частный дом/i.test(text);
 
     if (hasCommerceIdentity) return 'commerce';
     return 'both';
@@ -753,9 +807,7 @@
   function classifyLegacyReportData(data, photoData) {
     if (!data || typeof data !== 'object') return null;
 
-    const powerValues = [
-      data.totalPower, data.powerKw, data.powerM3, data.powerPg
-    ];
+    const powerValues = [data.totalPower, data.powerKw, data.powerM3, data.powerPg];
     const hasPower = powerValues.some(value =>
       value !== undefined && value !== null && String(value).trim() !== '' &&
       (parseFloat(String(value).replace(',', '.')) || 0) > 0
@@ -772,185 +824,260 @@
     return null;
   }
 
-  async function readLegacyDatabaseSnapshot(database) {
-    const availableStores = ['archives', 'drafts', 'photo_data', 'pending_sync', 'settings', 'inventory_cache']
-      .filter(name => database.objectStoreNames.contains(name));
-
-    if (!availableStores.length) return {};
+  async function copyLegacyArchiveIfMissing(database, record) {
+    if (!record || !record.name) return false;
 
     return new Promise((resolve, reject) => {
-      const snapshot = {};
-      let transaction;
-
+      let tx;
+      let inserted = false;
       try {
-        transaction = database.transaction(availableStores, 'readonly');
+        tx = database.transaction('archives', 'readwrite');
+        const store = tx.objectStore('archives');
+        const existing = store.get(record.name);
+        existing.onsuccess = () => {
+          if (existing.result) return;
+          store.put(Object.assign({}, record, {
+            legacyImportedFrom: 'EtalonPWA_DB',
+            legacyImportedAt: Date.now()
+          }));
+          inserted = true;
+        };
+        existing.onerror = () => {
+          try { tx.abort(); } catch (_) {}
+          reject(existing.error || new Error('Не удалось проверить существующий архив'));
+        };
+        tx.oncomplete = () => resolve(inserted);
+        tx.onerror = () => reject(tx.error || new Error('Не удалось перенести архив'));
+        tx.onabort = () => reject(tx.error || new Error('Перенос архива отменён'));
       } catch (error) {
         reject(error);
-        return;
       }
-
-      availableStores.forEach(name => {
-        const request = transaction.objectStore(name).getAll();
-        request.onsuccess = () => { snapshot[name] = request.result || []; };
-        request.onerror = () => reject(request.error || new Error('Не удалось прочитать старое хранилище: ' + name));
-      });
-
-      transaction.oncomplete = () => resolve(snapshot);
-      transaction.onerror = () => reject(transaction.error || new Error('Ошибка чтения старой базы'));
-      transaction.onabort = () => reject(transaction.error || new Error('Чтение старой базы отменено'));
     });
   }
 
-  async function importLegacyDataFromSharedDatabase() {
-    const markerKey = 'stmLegacySharedDatabaseImportedV1';
-    const currentMarker = await idbGet('settings', markerKey);
-    if (currentMarker && currentMarker.value) return;
+  async function copyLegacyDraftIfMissing(database, draftId, draftRow, photoRow) {
+    if (!draftRow || !draftRow.data) return false;
 
-    const legacyDatabase = await openLegacyDatabaseIfPresent();
-    if (!legacyDatabase) return;
+    return new Promise((resolve, reject) => {
+      let tx;
+      let copied = false;
+      try {
+        tx = database.transaction(['drafts', 'photo_data'], 'readwrite');
+        const drafts = tx.objectStore('drafts');
+        const photos = tx.objectStore('photo_data');
+        const existing = drafts.get(draftId);
 
-    let snapshot;
-    try {
-      snapshot = await readLegacyDatabaseSnapshot(legacyDatabase);
-    } catch (error) {
-      console.warn('STM: не удалось безопасно прочитать старую общую базу. Источник оставлен без изменений:', error);
-      try { legacyDatabase.close(); } catch (_) {}
-      return;
-    }
-
-    try { legacyDatabase.close(); } catch (_) {}
-
-    const oldArchives = snapshot.archives || [];
-    const oldDrafts = snapshot.drafts || [];
-    const oldPhotos = snapshot.photo_data || [];
-    const oldPending = snapshot.pending_sync || [];
-    const oldSettings = snapshot.settings || [];
-    const oldInventory = snapshot.inventory_cache || [];
-
-    const photoById = new Map(oldPhotos.map(item => [String(item.id), item]));
-    const legacyCurrentDraft = oldDrafts.find(item => String(item.id) === 'current');
-    const legacyCurrentPhotos = photoById.get('current') || null;
-    const targetMode = document.documentElement.dataset.stmMode || 'population';
-
-    const matchingArchives = oldArchives.filter(record => {
-      const archiveMode = classifyLegacyArchive(record);
-      return archiveMode === targetMode || archiveMode === 'both';
-    });
-
-    const matchingPending = oldPending.filter(record => {
-      if (record && record.customPath && String(record.customPath).startsWith('inventory_operations/')) {
-        return true;
-      }
-      const mode = classifyLegacyReportData(record && record.data, null);
-      return mode === targetMode;
-    });
-
-    const legacyDraftMode = legacyCurrentDraft
-      ? classifyLegacyReportData(legacyCurrentDraft.data, legacyCurrentPhotos)
-      : null;
-
-    const database = await getReadyDatabase();
-    const stores = ['archives', 'pending_sync', 'drafts', 'photo_data', 'settings', 'inventory_cache'];
-    const tx = database.transaction(stores, 'readwrite');
-    const archiveStore = tx.objectStore('archives');
-    const pendingStore = tx.objectStore('pending_sync');
-    const draftStore = tx.objectStore('drafts');
-    const photoStore = tx.objectStore('photo_data');
-    const settingsStore = tx.objectStore('settings');
-    const inventoryStore = tx.objectStore('inventory_cache');
-
-    let archivesImported = 0;
-    let pendingImported = 0;
-
-    // Import each completed ZIP only when the target database does not already
-    // contain a record with that exact filename. Never overwrite new records.
-    matchingArchives.forEach(record => {
-      if (!record || !record.name) return;
-      const existing = archiveStore.get(record.name);
-      existing.onsuccess = () => {
-        if (existing.result) return;
-        archiveStore.put(Object.assign({}, record, {
-          legacyImportedFrom: 'EtalonPWA_DB',
-          legacyImportedAt: Date.now()
-        }));
-        archivesImported++;
-      };
-    });
-
-    // Copy old pending records with fresh local auto-increment IDs. The source
-    // database remains untouched; report IDs and custom paths stay unchanged.
-    pendingStore.getAll().onsuccess = event => {
-      const currentPending = event.target.result || [];
-      matchingPending.forEach(record => {
-        if (!record || !record.data) return;
-        const key = pendingRecordKey(record);
-        const duplicate = key && currentPending.some(item => pendingRecordKey(item) === key);
-        if (duplicate) return;
-
-        const copy = Object.assign({}, record);
-        delete copy.id;
-        copy.legacyImportedFrom = 'EtalonPWA_DB';
-        pendingStore.add(copy);
-        pendingImported++;
-      });
-    };
-
-    // Restore the old current draft only if its mode can be identified with
-    // confidence. Otherwise it remains in the untouched legacy DB for manual
-    // recovery rather than being loaded into the wrong form.
-    if (legacyCurrentDraft && legacyDraftMode === targetMode) {
-      const currentDraftRequest = draftStore.get('current');
-      currentDraftRequest.onsuccess = () => {
-        if (!currentDraftRequest.result) {
-          draftStore.put(Object.assign({}, legacyCurrentDraft, {
-            id: 'current',
-            legacyImportedFrom: 'EtalonPWA_DB'
-          }));
-          if (legacyCurrentPhotos) {
-            const currentPhotoRequest = photoStore.get('current');
-            currentPhotoRequest.onsuccess = () => {
-              if (!currentPhotoRequest.result) {
-                photoStore.put(Object.assign({}, legacyCurrentPhotos, { id: 'current' }));
+        existing.onsuccess = () => {
+          if (!existing.result) {
+            drafts.put(Object.assign({}, draftRow, {
+              id: draftId,
+              legacyImportedFrom: 'EtalonPWA_DB'
+            }));
+            copied = true;
+          }
+          if (photoRow) {
+            const existingPhoto = photos.get(draftId);
+            existingPhoto.onsuccess = () => {
+              if (!existingPhoto.result) {
+                photos.put(Object.assign({}, photoRow, { id: draftId }));
               }
             };
+            existingPhoto.onerror = () => {
+              try { tx.abort(); } catch (_) {}
+            };
+          }
+        };
+        existing.onerror = () => {
+          try { tx.abort(); } catch (_) {}
+          reject(existing.error || new Error('Не удалось проверить существующий черновик'));
+        };
+        tx.oncomplete = () => resolve(copied);
+        tx.onerror = () => reject(tx.error || new Error('Не удалось перенести черновик'));
+        tx.onabort = () => reject(tx.error || new Error('Перенос черновика отменён'));
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+
+  async function readLegacyDatabaseSnapshot(database) {
+    const names = Array.from(database.objectStoreNames);
+    const snapshot = {
+      archiveKeys: [],
+      draftKeys: [],
+      currentDraft: null,
+      currentPhoto: null,
+      pending_sync: [],
+      installer: null,
+      inventory_cache: []
+    };
+
+    if (names.includes('archives')) snapshot.archiveKeys = await readLegacyKeys(database, 'archives');
+    if (names.includes('drafts')) {
+      snapshot.draftKeys = await readLegacyKeys(database, 'drafts');
+      snapshot.currentDraft = await readLegacyRecord(database, 'drafts', 'current');
+    }
+    if (names.includes('photo_data')) {
+      snapshot.currentPhoto = await readLegacyRecord(database, 'photo_data', 'current');
+    }
+    if (names.includes('pending_sync')) snapshot.pending_sync = await readLegacyAll(database, 'pending_sync');
+    if (names.includes('settings')) snapshot.installer = await readLegacyRecord(database, 'settings', 'installerName');
+    if (names.includes('inventory_cache')) snapshot.inventory_cache = await readLegacyAll(database, 'inventory_cache');
+
+    return snapshot;
+  }
+
+  async function importLegacyDataFromSharedDatabase() {
+    const markerKey = 'stmLegacySharedDatabaseImportedV2';
+
+    try {
+      const currentMarker = await idbGet('settings', markerKey);
+      if (currentMarker && currentMarker.value) return;
+
+      const legacyDatabase = await openLegacyDatabaseIfPresent();
+      if (!legacyDatabase) return;
+
+      try {
+        const snapshot = await readLegacyDatabaseSnapshot(legacyDatabase);
+        const targetMode = document.documentElement.dataset.stmMode || 'population';
+        const destination = await getReadyDatabase();
+
+        let archivesImported = 0;
+        let draftsImported = 0;
+        let pendingImported = 0;
+
+        // Process completed ZIP files one at a time. The old database can be
+        // large, so never materialize every Base64 archive in RAM at once.
+        for (const archiveKey of snapshot.archiveKeys || []) {
+          const record = await readLegacyRecord(legacyDatabase, 'archives', archiveKey);
+          if (!record) continue;
+          const archiveMode = classifyLegacyArchive(record);
+          if (archiveMode !== targetMode && archiveMode !== 'both') continue;
+          if (await copyLegacyArchiveIfMissing(destination, record)) archivesImported++;
+        }
+
+        // Copy unfinished report metadata without deleting or acknowledging
+        // the source queue. Each mode receives only its own records.
+        const matchingPending = (snapshot.pending_sync || []).filter(record => {
+          if (record && record.customPath && String(record.customPath).startsWith('inventory_operations/')) {
+            return true;
+          }
+          return classifyLegacyReportData(record && record.data, null) === targetMode;
+        });
+
+        const pendingTx = destination.transaction('pending_sync', 'readwrite');
+        const pendingStore = pendingTx.objectStore('pending_sync');
+        let pendingTransactionError = null;
+        const existingPendingRequest = pendingStore.getAll();
+
+        existingPendingRequest.onsuccess = () => {
+          try {
+            const currentPending = existingPendingRequest.result || [];
+            matchingPending.forEach(record => {
+              if (!record || !record.data) return;
+              const key = pendingRecordKey(record);
+              const duplicate = key && currentPending.some(item => pendingRecordKey(item) === key);
+              if (duplicate) return;
+
+              const copy = Object.assign({}, record);
+              delete copy.id;
+              copy.legacyImportedFrom = 'EtalonPWA_DB';
+              pendingStore.add(copy);
+              pendingImported++;
+            });
+          } catch (error) {
+            pendingTransactionError = error;
+            try { pendingTx.abort(); } catch (_) {}
+          }
+        };
+        existingPendingRequest.onerror = () => {
+          pendingTransactionError = existingPendingRequest.error;
+          try { pendingTx.abort(); } catch (_) {}
+        };
+        await new Promise((resolve, reject) => {
+          pendingTx.oncomplete = () => resolve(true);
+          pendingTx.onerror = () => reject(pendingTransactionError || pendingTx.error || new Error('Не удалось перенести очередь отправки'));
+          pendingTx.onabort = () => reject(pendingTransactionError || pendingTx.error || new Error('Перенос очереди отправки отменён'));
+        });
+
+        const legacyCurrentDraft = snapshot.currentDraft;
+        const legacyCurrentPhotos = snapshot.currentPhoto;
+        const legacyDraftMode = legacyCurrentDraft
+          ? classifyLegacyReportData(legacyCurrentDraft.data, legacyCurrentPhotos)
+          : null;
+
+        if (legacyCurrentDraft && legacyDraftMode === targetMode) {
+          if (await copyLegacyDraftIfMissing(destination, 'current', legacyCurrentDraft, legacyCurrentPhotos)) {
+            draftsImported++;
           }
         }
-      };
-    }
 
-    const oldInstaller = oldSettings.find(item => item && item.key === 'installerName');
-    if (oldInstaller && oldInstaller.value) {
-      const installerRequest = settingsStore.get('installerName');
-      installerRequest.onsuccess = () => {
-        if (!installerRequest.result) settingsStore.put(oldInstaller);
-      };
-    }
+        // Preserve postponed drafts too. Their photo records are fetched only
+        // when needed, one draft at a time.
+        for (const draftKey of snapshot.draftKeys || []) {
+          const id = String(draftKey);
+          if (!id.startsWith('postponed_')) continue;
 
-    oldInventory.forEach(record => {
-      if (!record || !record.id) return;
-      const existing = inventoryStore.get(record.id);
-      existing.onsuccess = () => {
-        if (!existing.result) inventoryStore.put(record);
-      };
-    });
+          const draftRow = await readLegacyRecord(legacyDatabase, 'drafts', draftKey);
+          if (!draftRow || !draftRow.data) continue;
+          const photoRow = await readLegacyRecord(legacyDatabase, 'photo_data', draftKey);
+          const draftMode = classifyLegacyReportData(draftRow.data, photoRow);
+          if (draftMode !== targetMode) continue;
 
-    settingsStore.put({
-      key: markerKey,
-      value: true,
-      importedAt: Date.now(),
-      archivesImported: matchingArchives.length,
-      pendingImported: matchingPending.length,
-      draftMode: legacyDraftMode || 'not-imported'
-    });
+          if (await copyLegacyDraftIfMissing(destination, id, draftRow, photoRow)) {
+            draftsImported++;
+          }
+        }
 
-    await idbTransactionDone(tx);
+        // Copy installer name and material cache only when target has no copy.
+        const settingTx = destination.transaction(['settings', 'inventory_cache'], 'readwrite');
+        const settingStore = settingTx.objectStore('settings');
+        const inventoryStore = settingTx.objectStore('inventory_cache');
 
-    if (archivesImported || pendingImported) {
-      showToast('Старые архивы и очередь перенесены в STM. Исходная база сохранена.', 5500);
-    }
-    if (legacyCurrentDraft && legacyDraftMode && legacyDraftMode !== targetMode) {
-      // The other module performs the matching import into its own database.
-      console.info('STM: старый черновик относится к режиму', legacyDraftMode);
+        if (snapshot.installer && snapshot.installer.value) {
+          const existingInstaller = settingStore.get('installerName');
+          existingInstaller.onsuccess = () => {
+            if (!existingInstaller.result) settingStore.put(snapshot.installer);
+          };
+        }
+
+        (snapshot.inventory_cache || []).forEach(record => {
+          if (!record || !record.id) return;
+          const existing = inventoryStore.get(record.id);
+          existing.onsuccess = () => {
+            if (!existing.result) inventoryStore.put(record);
+          };
+        });
+
+        settingStore.put({
+          key: markerKey,
+          value: true,
+          importedAt: Date.now(),
+          archivesImported,
+          draftsImported,
+          pendingImported,
+          mode: targetMode
+        });
+
+        await idbTransactionDone(settingTx);
+
+        if (archivesImported || draftsImported || pendingImported) {
+          showToast(
+            'Из старых приложений скопировано: архивов — ' + archivesImported +
+            ', черновиков — ' + draftsImported +
+            ', записей очереди — ' + pendingImported +
+            '. Старое хранилище не удалено.',
+            7000
+          );
+        }
+      } finally {
+        try { legacyDatabase.close(); } catch (_) {}
+      }
+    } catch (error) {
+      // Migration is best-effort and strictly copy-only: do not prevent app
+      // launch or touch the source data if any part of the transfer fails.
+      console.error('STM: импорт старых данных не завершён; исходная база сохранена:', error);
+      showToast('Не удалось полностью перенести старые данные. Старые приложения и их хранилище не изменены.', 7500);
     }
   }
 
