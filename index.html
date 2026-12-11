@@ -123,7 +123,7 @@
       }
 
       async function setupFirebaseAuth() {
-        const baseUrl = 'https://www.gstatic.com/firebasejs/9.23.0/';
+        const baseUrl = 'https://www.gstatic.com/firebasejs/13.4.0/';
         await loadFirebaseScript(baseUrl + 'firebase-app-compat.js');
         if (typeof firebase === 'undefined' || !firebase.apps) {
           throw new Error('Firebase App SDK недоступен');
