@@ -627,53 +627,84 @@
     });
   }
 
+  async function withDatabaseRetry(operation) {
+    let lastError = null;
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const database = await getReadyDatabase();
+      try {
+        return await operation(database);
+      } catch (error) {
+        lastError = error;
+        if (attempt === 0) {
+          if (db === database) db = null;
+          try { database.close(); } catch (_) {}
+          await reopenDatabaseConnection();
+        }
+      }
+    }
+
+    throw lastError || new Error('Локальная база данных временно недоступна');
+  }
+
   function idbGet(storeName, key) {
-    if (!db) return Promise.reject(new Error('IndexedDB ещё не готова'));
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(storeName, 'readonly');
-      const req = tx.objectStore(storeName).get(key);
-      let result;
-      req.onsuccess = () => { result = req.result; };
-      req.onerror = () => reject(req.error || new Error('Ошибка чтения IndexedDB'));
-      tx.oncomplete = () => resolve(result);
-      tx.onerror = () => reject(tx.error || new Error('Ошибка чтения IndexedDB'));
-      tx.onabort = () => reject(tx.error || new Error('Чтение IndexedDB прервано'));
-    });
+    return withDatabaseRetry(database => new Promise((resolve, reject) => {
+      let tx;
+      try {
+        tx = database.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).get(key);
+        let result;
+        req.onsuccess = () => { result = req.result; };
+        req.onerror = () => reject(req.error || new Error('Ошибка чтения IndexedDB'));
+        tx.oncomplete = () => resolve(result);
+        tx.onerror = () => reject(tx.error || new Error('Ошибка чтения IndexedDB'));
+        tx.onabort = () => reject(tx.error || new Error('Чтение IndexedDB прервано'));
+      } catch (error) {
+        reject(error);
+      }
+    }));
   }
 
   function idbGetAll(storeName) {
-    if (!db) return Promise.reject(new Error('IndexedDB ещё не готова'));
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(storeName, 'readonly');
-      const req = tx.objectStore(storeName).getAll();
-      let result = [];
-      req.onsuccess = () => { result = req.result || []; };
-      req.onerror = () => reject(req.error || new Error('Ошибка чтения IndexedDB'));
-      tx.oncomplete = () => resolve(result);
-      tx.onerror = () => reject(tx.error || new Error('Ошибка чтения IndexedDB'));
-      tx.onabort = () => reject(tx.error || new Error('Чтение IndexedDB прервано'));
-    });
+    return withDatabaseRetry(database => new Promise((resolve, reject) => {
+      try {
+        const tx = database.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).getAll();
+        let result = [];
+        req.onsuccess = () => { result = req.result || []; };
+        req.onerror = () => reject(req.error || new Error('Ошибка чтения IndexedDB'));
+        tx.oncomplete = () => resolve(result);
+        tx.onerror = () => reject(tx.error || new Error('Ошибка чтения IndexedDB'));
+        tx.onabort = () => reject(tx.error || new Error('Чтение IndexedDB прервано'));
+      } catch (error) {
+        reject(error);
+      }
+    }));
   }
 
   function idbGetAllKeys(storeName) {
-    if (!db) return Promise.reject(new Error('IndexedDB ещё не готова'));
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(storeName, 'readonly');
-      const req = tx.objectStore(storeName).getAllKeys();
-      let result = [];
-      req.onsuccess = () => { result = req.result || []; };
-      req.onerror = () => reject(req.error || new Error('Ошибка чтения ключей IndexedDB'));
-      tx.oncomplete = () => resolve(result);
-      tx.onerror = () => reject(tx.error || new Error('Ошибка чтения IndexedDB'));
-      tx.onabort = () => reject(tx.error || new Error('Чтение ключей IndexedDB прервано'));
-    });
+    return withDatabaseRetry(database => new Promise((resolve, reject) => {
+      try {
+        const tx = database.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).getAllKeys();
+        let result = [];
+        req.onsuccess = () => { result = req.result || []; };
+        req.onerror = () => reject(req.error || new Error('Ошибка чтения ключей IndexedDB'));
+        tx.oncomplete = () => resolve(result);
+        tx.onerror = () => reject(tx.error || new Error('Ошибка чтения ключей IndexedDB'));
+        tx.onabort = () => reject(tx.error || new Error('Чтение ключей IndexedDB прервано'));
+      } catch (error) {
+        reject(error);
+      }
+    }));
   }
 
   function idbPut(storeName, value) {
-    if (!db) return Promise.reject(new Error('IndexedDB ещё не готова'));
-    const tx = db.transaction(storeName, 'readwrite');
-    tx.objectStore(storeName).put(value);
-    return idbTransactionDone(tx);
+    return withDatabaseRetry(database => {
+      const tx = database.transaction(storeName, 'readwrite');
+      tx.objectStore(storeName).put(value);
+      return idbTransactionDone(tx);
+    });
   }
 
   async function safeSetLocal(key, value) {
@@ -1185,6 +1216,12 @@
     });
 
     return dbReopenPromise;
+  }
+
+  async function getReadyDatabase() {
+    await dbReady;
+    if (db) return db;
+    return reopenDatabaseConnection();
   }
 
   const dbRequest = indexedDB.open(DB_NAME, DB_VERSION);
