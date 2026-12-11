@@ -856,7 +856,7 @@
   }
 
   async function syncPendingRecords() {
-    if (!fbDb || !db) {
+    if (!fbDb) {
       pendingSyncRequested = true;
       return;
     }
@@ -901,7 +901,7 @@
       hadErrors = true;
     } finally {
       isSyncing = false;
-      if (pendingSyncRequested && navigator.onLine && fbDb && db) {
+      if (pendingSyncRequested && navigator.onLine && fbDb) {
         pendingSyncRequested = false;
         setTimeout(() => syncPendingRecords(), 150);
       } else if (hadErrors && navigator.onLine) {
@@ -3560,7 +3560,8 @@
     try {
       await flushDraftSave();
       const currentAssets = await idbGet('photo_data', 'current') || buildPhotoDataRecord('current');
-      const tx = db.transaction(['drafts', 'photo_data'], 'readwrite');
+      const database = await getReadyDatabase();
+      const tx = database.transaction(['drafts', 'photo_data'], 'readwrite');
       tx.objectStore('drafts').put({ id: postponedId, data: buildDraftMetadata(), updatedAt: Date.now() });
       tx.objectStore('photo_data').put(Object.assign({}, currentAssets, { id: postponedId }));
       tx.objectStore('drafts').delete('current');
@@ -4388,16 +4389,16 @@
     }
   }
 
-  function deleteFiles(keysArray) {
+  async function deleteFiles(keysArray) {
     const TWENTY_DAYS_MS = 20 * 24 * 60 * 60 * 1000;
     const now = Date.now();
-    
+
     const toDelete = keysArray
-      .map(k => savedArchives.find(a => (a.nativeURL || a.name) === k))
-      .filter(arch => {
-        if (!arch) return false;
-        if (!arch.date) return true;
-        return (now - new Date(arch.date).getTime() >= TWENTY_DAYS_MS);
+      .map(key => savedArchives.find(archive => (archive.nativeURL || archive.name) === key))
+      .filter(archive => {
+        if (!archive) return false;
+        if (!archive.date) return true;
+        return now - new Date(archive.date).getTime() >= TWENTY_DAYS_MS;
       });
 
     if (toDelete.length === 0) {
@@ -4405,17 +4406,20 @@
       return;
     }
 
-    if (db) {
-      const tx = db.transaction("archives", "readwrite");
+    try {
+      const database = await getReadyDatabase();
+      const tx = database.transaction("archives", "readwrite");
       const store = tx.objectStore("archives");
-      toDelete.forEach(arch => {
-        store.delete(arch.name);
-      });
-      tx.oncomplete = () => {
-        selectedArchives.clear();
-        isMultiSelectMode = false;
-        loadArchives();
-      };
+      toDelete.forEach(archive => store.delete(archive.name));
+      await idbTransactionDone(tx);
+
+      selectedArchives.clear();
+      isMultiSelectMode = false;
+      await loadArchives();
+      updateReportsCounters();
+    } catch (error) {
+      console.error('STM: не удалось удалить архивы:', error);
+      showToast('Не удалось удалить архивы. Они оставлены в хранилище.');
     }
   }
 
