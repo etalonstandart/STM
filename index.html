@@ -22,13 +22,35 @@
     #statusNotice[hidden] { display:none; }
     #updateNotice { position:fixed;z-index:60;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(500px,calc(100vw - 24px));border:1px solid #cbd5e1;border-radius:14px;background:#fff;color:#334155;box-shadow:0 6px 24px rgba(15,23,42,.15);padding:12px;font-size:13px;line-height:1.4; }
     #updateNotice[hidden] { display:none; }
+    #loginScreen { position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--page-bg); }
+    #loginScreen[hidden] { display:none; }
+    .loginCard { width:min(390px,100%);padding:26px;border:1px solid #e2e8f0;border-radius:20px;background:#fff;box-shadow:0 12px 40px rgba(15,23,42,.12);text-align:center; }
+    .loginCard h1 { margin:12px 0 6px;font-size:23px;color:#1e293b; }
+    .loginCard p { margin:0 0 20px;color:#64748b;font-size:14px;line-height:1.45; }
+    .loginCard input { width:100%;height:48px;padding:0 14px;border:1px solid #cbd5e1;border-radius:11px;font:inherit;font-size:17px;color:#0f172a;background:#fff; }
+    .loginCard button { width:100%;height:48px;margin-top:12px;border:0;border-radius:11px;background:#334155;color:#fff;font:inherit;font-weight:650; }
+    .loginCard button:disabled { opacity:.55; }
+    #loginError { min-height:20px;margin-top:12px;color:#b91c1c;font-size:13px; }
+    #moduleStage[hidden] { display:none; }
     .updateActions { display:flex;justify-content:flex-end;gap:8px;margin-top:9px; }
     .updateActions button { border:1px solid #cbd5e1;border-radius:9px;padding:7px 11px;background:#f8fafc;color:#334155;font:inherit;font-weight:600; }
     .updateActions button.primary { background:#334155;color:#fff;border-color:#334155; }
   </style>
 </head>
 <body>
-  <main id="moduleStage" aria-label="Рабочее приложение">
+  <section id="loginScreen" aria-label="Вход в приложение">
+    <form id="loginForm" class="loginCard">
+      <div aria-hidden="true" style="font-size:34px;">🔐</div>
+      <h1>Корпоративный доступ</h1>
+      <p>Введите общий пароль сотрудников, чтобы открыть фотоотчёты.</p>
+      <input id="loginPassword" type="password" inputmode="numeric" autocomplete="current-password"
+        placeholder="Пароль доступа" required aria-label="Пароль доступа">
+      <button id="loginSubmit" type="submit">Войти</button>
+      <div id="loginError" role="alert" aria-live="polite"></div>
+    </form>
+  </section>
+
+  <main id="moduleStage" aria-label="Рабочее приложение" hidden>
     <iframe id="populationFrame" class="module-frame" title="Население" hidden
       allow="camera; geolocation; web-share; clipboard-read; clipboard-write"
       referrerpolicy="same-origin"></iframe>
@@ -62,11 +84,109 @@
       const updateLater = document.getElementById('updateLater');
       const applyUpdate = document.getElementById('applyUpdate');
       const appBase = new URL('./', window.location.href);
+      const FIREBASE_CONFIG = {
+  "apiKey": "AIzaSyBWAkS2J78l6H9kZLTtM0hrRU9X1jXtj98",
+  "authDomain": "stm-pwa.firebaseapp.com",
+  "databaseURL": "https://stm-pwa-default-rtdb.europe-west1.firebasedatabase.app",
+  "projectId": "stm-pwa",
+  "storageBucket": "stm-pwa.firebasestorage.app",
+  "messagingSenderId": "93268837917",
+  "appId": "1:93268837917:web:facce16b5ca279097568f4"
+};
+      const FIRM_AUTH_EMAIL = "a.murdalov@internet.ru";
+      const FIRM_AUTH_UID = "rRgMdOWEmfPykCRTQWzohcRn3oF2";
+      const loginScreen = document.getElementById('loginScreen');
+      const loginForm = document.getElementById('loginForm');
+      const loginPassword = document.getElementById('loginPassword');
+      const loginSubmit = document.getElementById('loginSubmit');
+      const loginError = document.getElementById('loginError');
+      const moduleStage = document.getElementById('moduleStage');
+      let firebaseAuth = null;
+      let wasAuthenticated = false;
 
       let activeMode = 'population';
       let requestSequence = 0;
       let noticeTimer = null;
       let isSwitching = false;
+
+      function loadFirebaseScript(src) {
+        return new Promise((resolve, reject) => {
+          const existing = Array.from(document.scripts).find(script => script.src === src);
+          if (existing && existing.dataset.loadState === 'loaded') { resolve(); return; }
+          const script = existing || document.createElement('script');
+          script.src = src;
+          script.async = true;
+          script.onload = () => { script.dataset.loadState = 'loaded'; resolve(); };
+          script.onerror = () => { script.remove(); reject(new Error('Не удалось загрузить Firebase SDK')); };
+          if (!existing) document.head.appendChild(script);
+        });
+      }
+
+      async function setupFirebaseAuth() {
+        const baseUrl = 'https://www.gstatic.com/firebasejs/9.23.0/';
+        await loadFirebaseScript(baseUrl + 'firebase-app-compat.js');
+        if (typeof firebase === 'undefined' || !firebase.apps) {
+          throw new Error('Firebase App SDK недоступен');
+        }
+        await loadFirebaseScript(baseUrl + 'firebase-auth-compat.js');
+        if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+        firebaseAuth = firebase.auth();
+        await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+
+        firebaseAuth.onAuthStateChanged(async user => {
+          if (user && user.uid === FIRM_AUTH_UID) {
+            wasAuthenticated = true;
+            loginScreen.hidden = true;
+            moduleStage.hidden = false;
+            loginError.textContent = '';
+            loadFrame(activeMode);
+            return;
+          }
+
+          if (user && user.uid !== FIRM_AUTH_UID) {
+            await firebaseAuth.signOut().catch(() => {});
+          }
+          if (wasAuthenticated) {
+            try { await requestSaveBeforeSwitch(frameFor(activeMode)); } catch (_) {}
+            document.querySelectorAll('.module-frame').forEach(frame => {
+              frame.hidden = true;
+              frame.removeAttribute('src');
+              frame.dataset.loaded = '';
+              frame.dataset.ready = '';
+            });
+          }
+          wasAuthenticated = false;
+          moduleStage.hidden = true;
+          loginScreen.hidden = false;
+        });
+      }
+
+      loginForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!firebaseAuth) {
+          loginError.textContent = 'Сервис входа ещё не готов. Обновите страницу.';
+          return;
+        }
+        const password = loginPassword.value;
+        if (!password) return;
+        loginSubmit.disabled = true;
+        loginSubmit.textContent = 'Проверка…';
+        loginError.textContent = '';
+        try {
+          const credential = await firebaseAuth.signInWithEmailAndPassword(FIRM_AUTH_EMAIL, password);
+          if (!credential.user || credential.user.uid !== FIRM_AUTH_UID) {
+            await firebaseAuth.signOut();
+            throw new Error('Доступ запрещён');
+          }
+          loginPassword.value = '';
+        } catch (error) {
+          loginError.textContent = 'Неверный пароль или доступ не разрешён.';
+          loginPassword.select();
+        } finally {
+          loginSubmit.disabled = false;
+          loginSubmit.textContent = 'Войти';
+        }
+      });
 
       function safeGet(key) {
         try { return window.localStorage.getItem(key); } catch (_) { return null; }
@@ -177,7 +297,10 @@
       if (!MODES[activeMode]) activeMode = 'population';
       const startupThemeColor = document.querySelector('meta[name="theme-color"]');
       if (startupThemeColor) startupThemeColor.setAttribute('content', activeMode === 'commerce' ? '#91b4dd' : '#d78c97');
-      loadFrame(activeMode);
+      setupFirebaseAuth().catch(error => {
+        console.error('STM: Firebase Authentication не запустилась:', error);
+        loginError.textContent = 'Не удалось подключиться к сервису входа. Проверьте интернет и обновите страницу.';
+      });
 
       async function applyPendingUpdate() {
         applyUpdate.disabled = true;
