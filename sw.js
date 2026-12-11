@@ -1,14 +1,16 @@
 'use strict';
 
 const CACHE_PREFIX='stm-multi-pwa-';
-const CACHE_NAME=CACHE_PREFIX+'v2-20261211';
+const CACHE_NAME=CACHE_PREFIX+'v3-auth-storage-20261211';
 const APP_SHELL=[
   './','./index.html','./manifest.json','./icon.png','./html5-qrcode.min.js',
   './population/index.html','./commerce/index.html'
 ];
 const REMOTE_LIBRARIES=[
-  'https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js',
-  'https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js'
+  'https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js',
+  'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js',
+  'https://www.gstatic.com/firebasejs/13.4.0/firebase-database-compat.js',
+  'https://www.gstatic.com/firebasejs/13.4.0/firebase-storage-compat.js'
 ];
 
 self.addEventListener('install',event=>{
