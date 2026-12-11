@@ -1274,17 +1274,20 @@
             );
             if (stillPending) return;
             reportFullySynced = true;
-            const archiveReq = archiveStore.getAll();
-            archiveReq.onsuccess = () => {
-              (archiveReq.result || []).forEach(archive => {
-                if (archive.reportId === rid) {
-                  archive.sentToFirebase = true;
-                  archiveStore.put(archive);
-                  matchingArchives.push(archive.name);
-                }
-              });
+            const archiveCursorReq = archiveStore.openCursor();
+            archiveCursorReq.onsuccess = event => {
+              const cursor = event.target.result;
+              if (!cursor) return;
+
+              const archive = cursor.value;
+              if (archive && archive.reportId === rid) {
+                archive.sentToFirebase = true;
+                cursor.update(archive);
+                matchingArchives.push(archive.name);
+              }
+              cursor.continue();
             };
-            archiveReq.onerror = () => { txError = archiveReq.error; try { tx.abort(); } catch (_) {} };
+            archiveCursorReq.onerror = () => { txError = archiveCursorReq.error; try { tx.abort(); } catch (_) {} };
             const draftReq = draftStore.get('current');
             draftReq.onsuccess = () => {
               const draft = draftReq.result;
@@ -5095,8 +5098,11 @@
     if (!message || message.type !== 'STM_SAVE_BEFORE_SWITCH' || !message.requestId) return;
 
     try {
-      if (typeof isAppInitialized !== 'undefined' && isAppInitialized &&
-          typeof state !== 'undefined' && !state.archiveFresh &&
+      // Wait until IndexedDB is actually open even if the user switches
+      // immediately after the page appears. A switch is acknowledged only
+      // after the current draft and pending photo assets are written.
+      if (typeof dbReady !== 'undefined') await dbReady;
+      if (typeof state !== 'undefined' && !state.archiveFresh &&
           typeof flushDraftSave === 'function') {
         await flushDraftSave();
       }
