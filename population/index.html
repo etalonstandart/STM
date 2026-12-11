@@ -1622,7 +1622,7 @@
   const cloudUploadInProgress = new Set();
   let cloudUploadRetryRunning = false;
 
-  async function uploadArchiveToStorageByName(archiveName) {
+  async function uploadArchiveToStorageByName(archiveName, options = {}) {
     if (!fbStorage || !navigator.onLine || !firebase.auth().currentUser ||
         firebase.auth().currentUser.uid !== FIRM_AUTH_UID) return false;
     if (cloudUploadInProgress.has(archiveName)) return false;
@@ -1681,7 +1681,9 @@
         }
       } catch (_) {}
       console.warn('STM: ZIP остался локально; облачная загрузка будет повторена:', error);
-      showToast('Отчёт сохранён на устройстве. Загрузка в облако повторится после восстановления соединения.', 6500);
+      if (!options.silent) {
+        showToast('Отчёт сохранён на устройстве. Загрузка в облако повторится после восстановления соединения.', 6500);
+      }
       return false;
     } finally {
       cloudUploadInProgress.delete(archiveName);
@@ -1697,7 +1699,7 @@
       for (const archiveName of keys || []) {
         const archive = await idbGet('archives', archiveName);
         if (archive && archive.cloudBackupStatus === 'pending') {
-          await uploadArchiveToStorageByName(archiveName);
+          await uploadArchiveToStorageByName(archiveName, { silent:true });
         }
       }
     } catch (error) {
