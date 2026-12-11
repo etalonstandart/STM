@@ -323,6 +323,15 @@
     background:var(--stm-active) !important;
     color:#fff !important;
   }
+  #startReportBtn:disabled {
+    background:var(--stm-pale) !important;
+    color:var(--stm-dark) !important;
+    border:1px solid var(--stm-border) !important;
+    box-shadow:none !important;
+    opacity:.72;
+    cursor:not-allowed !important;
+    transform:none !important;
+  }
   #startReportBtn.stm-ready-action,
   #generateReportBtn.stm-ready-action {
     background:#1f9d55 !important;
@@ -469,7 +478,7 @@
         </div>
       </div>
       
-      <button id="startReportBtn" style="margin-bottom: 8px;">Начать фотоотчёт</button>
+      <button id="startReportBtn" disabled style="margin-bottom: 8px;">Начать фотоотчёт</button>
             <button id="openPostponedBtn" class="secondary" style="margin-bottom: 12px; display: none; background: #fefce8; border: 1px solid #eab308; color: #a16207;">Отложенные отчеты (<span id="postponedCount">0</span>)</button>
       
       <button id="openInventoryBtn" class="secondary" style="margin-bottom: 12px;">Мои материалы</button>
@@ -2037,7 +2046,10 @@
       state.gasPhotos.length > 0 &&
       state.signatureDataUrl
     );
-    if (startButton) startButton.classList.toggle('stm-ready-action', startReady);
+    if (startButton) {
+      startButton.disabled = !startReady;
+      startButton.classList.toggle('stm-ready-action', startReady);
+    }
     const startNotice = document.getElementById('startReportReadyNotice');
     if (startNotice) startNotice.hidden = !startReady;
   }
