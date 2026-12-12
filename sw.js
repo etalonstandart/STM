@@ -1,7 +1,7 @@
 'use strict';
 
 const CACHE_PREFIX='stm-multi-pwa-';
-const CACHE_NAME=CACHE_PREFIX+'v7-remove-torch-20261212';
+const CACHE_NAME=CACHE_PREFIX+'v8-sim-rectangular-scan-20261212';
 const APP_SHELL=[
   './','./index.html','./manifest.json','./icon.png','./icon-180.png','./html5-qrcode.min.js',
   './population/index.html','./commerce/index.html'
