@@ -365,6 +365,9 @@
             };
             document.addEventListener('visibilitychange', check);
             window.addEventListener('focus', check);
+            // While the installed PWA remains open, discover published updates
+            // periodically. Hidden/background tabs skip the check.
+            window.setInterval(check, 60 * 1000);
           })
           .catch(error => console.warn('STM: Service Worker registration failed', error));
       }
