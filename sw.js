@@ -1,7 +1,7 @@
 'use strict';
 
 const CACHE_PREFIX='stm-multi-pwa-';
-const CACHE_NAME=CACHE_PREFIX+'v9-serial-scan-inline-edit-20261212';
+const CACHE_NAME=CACHE_PREFIX+'v10-square-serial-rect-sim-20261212';
 const APP_SHELL=[
   './','./index.html','./manifest.json','./icon.png','./icon-180.png','./html5-qrcode.min.js',
   './population/index.html','./commerce/index.html'

@@ -527,7 +527,7 @@
     </div>
   </div>
 
-  <footer>STM · Население · Версия 1.5</footer>
+  <footer>STM · Население · Версия 1.6</footer>
 </div>
 
 <div id="photoModal" class="modal">
@@ -2681,25 +2681,34 @@
     scannerBusy = false;
     modal.style.display = 'none';
   }
-  async function startBarcodeScan(onSuccess) {
+  async function startBarcodeScan(onSuccess, scanMode = 'serial') {
     if (scannerBusy) return;
     if (typeof Html5Qrcode === 'undefined') {
       showToast('Библиотека сканера не найдена локально.'); return;
     }
     if (!window.isSecureContext) { showToast('Для камеры требуется защищенный режим.'); return; }
     scannerBusy = true;
+    const scannerTip = document.querySelector('#scannerModal .scanner-tip');
+    const isSimScanner = scanMode === 'sim';
+    if (scannerTip) {
+      scannerTip.innerHTML = isSimScanner
+        ? 'Расположите штрихкод SIM-карты внутри прямоугольной рамки.<br>Сканируется только область внутри рамки.'
+        : 'Расположите штрихкод серийного номера счётчика внутри квадратной рамки.';
+    }
     document.getElementById('scannerModal').style.display = 'flex';
     try {
       html5QrCode = new Html5Qrcode('reader');
       await html5QrCode.start({ facingMode: 'environment' }, {
         fps: 10,
-        // Горизонтальная прямоугольная зона для штрихкода серийного номера счётчика.
-        // html5-qrcode вырезает именно этот участок видеопотока и распознаёт только его.
-        qrbox: (viewfinderWidth, viewfinderHeight) => {
-          const width = Math.max(50, Math.floor(Math.min(viewfinderWidth * 0.88, 440)));
-          const height = Math.max(50, Math.floor(Math.min(viewfinderHeight * 0.36, width * 0.58)));
-          return { width, height };
-        },
+        // Серийный номер — исходная квадратная область 250 × 250.
+        // Только для SIM-карты используется широкая прямоугольная область.
+        qrbox: isSimScanner
+          ? (viewfinderWidth, viewfinderHeight) => {
+              const width = Math.max(50, Math.floor(Math.min(viewfinderWidth * 0.88, 440)));
+              const height = Math.max(50, Math.floor(Math.min(viewfinderHeight * 0.36, width * 0.58)));
+              return { width, height };
+            }
+          : { width: 250, height: 250 },
         formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE, Html5QrcodeSupportedFormats.DATA_MATRIX,
           Html5QrcodeSupportedFormats.UPC_A, Html5QrcodeSupportedFormats.UPC_E,
           Html5QrcodeSupportedFormats.EAN_8, Html5QrcodeSupportedFormats.EAN_13,
@@ -3278,7 +3287,7 @@
             inputField.classList.add('valid');
             saveDraft();
             validateForm();
-          });
+          }, 'sim');
         });
         item.appendChild(inputDiv);
       }
