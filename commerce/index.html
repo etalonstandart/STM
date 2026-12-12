@@ -571,7 +571,7 @@
     </div>
   </div>
 
-  <footer>STM · Коммерция · Версия 1.0</footer>
+  <footer>STM · Коммерция · Версия 1.1</footer>
 </div>
 
 <div id="photoModal" class="modal">
@@ -2826,77 +2826,69 @@
   let html5QrCode = null;
   let scannerBusy = false;
   let scannerTorchOn = false;
-  let scannerTorchFeature = null;
+
+  function getScannerVideoTrack() {
+    try {
+      const stream = html5QrCode &&
+        html5QrCode.renderedCamera &&
+        html5QrCode.renderedCamera.mediaStream;
+      const tracks = stream && stream.getVideoTracks ? stream.getVideoTracks() : [];
+      return tracks && tracks.length ? tracks[0] : null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   function updateScannerTorchButton() {
     const torchButton = document.getElementById('scannerTorchBtn');
     if (!torchButton) return;
 
-    const scanning = Boolean(html5QrCode && html5QrCode.isScanning);
-    scannerTorchFeature = null;
-    let torchSupported = false;
-
-    if (scanning) {
-      try {
-        const cameraCapabilities = html5QrCode.getRunningTrackCameraCapabilities();
-        scannerTorchFeature = cameraCapabilities && cameraCapabilities.torchFeature();
-        torchSupported = Boolean(scannerTorchFeature && scannerTorchFeature.isSupported());
-      } catch (_) {
-        // Совместимость с версиями браузера/сканера, где CameraCapabilities недоступны.
-        try {
-          const track = html5QrCode.renderedCamera &&
-            html5QrCode.renderedCamera.mediaStream &&
-            html5QrCode.renderedCamera.mediaStream.getVideoTracks()[0];
-          const capabilities = track && typeof track.getCapabilities === 'function'
-            ? track.getCapabilities()
-            : null;
-          torchSupported = Boolean(capabilities && capabilities.torch);
-        } catch (_) {}
-      }
-    }
-
-    torchButton.disabled = !scanning || !torchSupported;
-    torchButton.textContent = !scanning
-      ? 'Включить фонарик'
-      : !torchSupported
-        ? 'Фонарик недоступен'
-        : scannerTorchOn ? 'Выключить фонарик' : 'Включить фонарик';
+    const scanning = Boolean(html5QrCode && html5QrCode.isScanning && getScannerVideoTrack());
+    // Safari on iPhone can support torch while getCapabilities() omits the torch
+    // property. Keep the control enabled during scanning and let applyConstraints
+    // confirm support instead of disabling it based on a capability probe.
+    torchButton.disabled = !scanning;
+    torchButton.textContent = scannerTorchOn ? 'Выключить фонарик' : 'Включить фонарик';
   }
 
   async function toggleScannerTorch() {
     if (!html5QrCode || !html5QrCode.isScanning) return;
 
+    const track = getScannerVideoTrack();
+    if (!track || typeof track.applyConstraints !== 'function') {
+      showToast('Не удалось получить видеопоток камеры для фонарика.');
+      return;
+    }
+
     const nextTorchState = !scannerTorchOn;
     try {
-      if (!scannerTorchFeature && typeof html5QrCode.getRunningTrackCameraCapabilities === 'function') {
-        const cameraCapabilities = html5QrCode.getRunningTrackCameraCapabilities();
-        scannerTorchFeature = cameraCapabilities && cameraCapabilities.torchFeature();
-      }
-
-      if (scannerTorchFeature && scannerTorchFeature.isSupported()) {
-        // Штатный API html5-qrcode для включения фонарика камеры.
-        await scannerTorchFeature.apply(nextTorchState);
-      } else {
-        const track = html5QrCode.renderedCamera &&
-          html5QrCode.renderedCamera.mediaStream &&
-          html5QrCode.renderedCamera.mediaStream.getVideoTracks()[0];
-        if (!track || typeof track.applyConstraints !== 'function') {
-          throw new Error('Видеодорожка камеры недоступна.');
+      // Preserve current camera settings (especially the rear camera selection)
+      // while adding the torch constraint required by WebKit/Safari.
+      let currentConstraints = {};
+      try {
+        if (typeof track.getConstraints === 'function') {
+          currentConstraints = track.getConstraints() || {};
         }
-        const capabilities = typeof track.getCapabilities === 'function' ? track.getCapabilities() : null;
-        if (capabilities && !capabilities.torch) {
-          throw new Error('Камера не поддерживает фонарик в этом браузере.');
-        }
-        await track.applyConstraints({ advanced: [{ torch: nextTorchState }] });
-      }
+      } catch (_) {}
 
+      const nextConstraints = Object.assign({}, currentConstraints);
+      const advanced = Array.isArray(currentConstraints.advanced)
+        ? currentConstraints.advanced.filter(item => !Object.prototype.hasOwnProperty.call(item || {}, 'torch'))
+        : [];
+      advanced.push({ torch: nextTorchState });
+      nextConstraints.advanced = advanced;
+      delete nextConstraints.torch;
+
+      await track.applyConstraints(nextConstraints);
       scannerTorchOn = nextTorchState;
       updateScannerTorchButton();
+      showToast(scannerTorchOn ? 'Фонарик включён.' : 'Фонарик выключен.');
     } catch (error) {
       console.warn('STM: не удалось переключить фонарик:', error);
-      showToast(error && error.message
-        ? error.message
-        : 'Не удалось включить фонарик. Проверьте поддержку камеры.');
+      const detail = error && error.name === 'OverconstrainedError'
+        ? 'Эта камера не принимает команду включения фонарика.'
+        : 'Браузер или камера не разрешили включить фонарик.';
+      showToast(detail);
       updateScannerTorchButton();
     }
   }
@@ -2912,7 +2904,6 @@
     html5QrCode = null;
     scannerBusy = false;
     scannerTorchOn = false;
-    scannerTorchFeature = null;
     updateScannerTorchButton();
     modal.style.display = 'none';
   }

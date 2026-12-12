@@ -328,12 +328,33 @@
 
       if ('serviceWorker' in navigator && window.isSecureContext) {
         let hadController = Boolean(navigator.serviceWorker.controller);
+        let autoUpdateInProgress = false;
+
+        async function applyServiceWorkerUpdateAutomatically() {
+          if (autoUpdateInProgress) return;
+          autoUpdateInProgress = true;
+          try {
+            const saved = await requestSaveBeforeSwitch(frameFor(activeMode));
+            if (!saved) {
+              autoUpdateInProgress = false;
+              updateNotice.hidden = false;
+              showNotice('Новая версия готова, но черновик не подтвердил сохранение. Нажмите «Сохранить и обновить» позже.', 7000);
+              return;
+            }
+            window.location.reload();
+          } catch (error) {
+            console.warn('STM: автоматическое обновление отложено:', error);
+            autoUpdateInProgress = false;
+            updateNotice.hidden = false;
+          }
+        }
+
         navigator.serviceWorker.addEventListener('controllerchange', () => {
           if (!hadController) {
             hadController = true;
             return;
           }
-          updateNotice.hidden = false;
+          applyServiceWorkerUpdateAutomatically();
         });
 
         navigator.serviceWorker.register('./sw.js', { updateViaCache:'none' })
