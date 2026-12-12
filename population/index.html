@@ -1552,7 +1552,29 @@
             });
           };
 
-          if (options.allowOverwrite && existingNames.has(requestedName)) {
+          const oldArchiveName = String(options.oldArchiveName || '');
+          if (options.allowOverwrite && oldArchiveName && existingNames.has(oldArchiveName)) {
+            const oldReq = archiveStore.get(oldArchiveName);
+            oldReq.onsuccess = () => {
+              const oldRecord = oldReq.result;
+              if (oldRecord && (!oldRecord.reportId || oldRecord.reportId === options.reportId)) {
+                // Keep one archive per report: if the factory number changed,
+                // atomically move the ZIP to the filename built from the new number.
+                let chosenName = requestedName;
+                if (chosenName !== oldArchiveName && existingNames.has(chosenName)) {
+                  chosenName = uniqueArchiveName(options.baseName, existingNames);
+                }
+                if (chosenName !== oldArchiveName) archiveStore.delete(oldArchiveName);
+                putArchive(chosenName);
+              } else {
+                const chosenName = existingNames.has(requestedName)
+                  ? uniqueArchiveName(options.baseName, existingNames)
+                  : requestedName;
+                putArchive(chosenName);
+              }
+            };
+            oldReq.onerror = () => { transactionError = oldReq.error; try { tx.abort(); } catch (_) {} };
+          } else if (options.allowOverwrite && existingNames.has(requestedName)) {
             const oldReq = archiveStore.get(requestedName);
             oldReq.onsuccess = () => {
               const oldRecord = oldReq.result;
@@ -1564,7 +1586,10 @@
             };
             oldReq.onerror = () => { transactionError = oldReq.error; try { tx.abort(); } catch (_) {} };
           } else {
-            putArchive(uniqueArchiveName(options.baseName, existingNames));
+            const chosenName = existingNames.has(requestedName)
+              ? uniqueArchiveName(options.baseName, existingNames)
+              : requestedName;
+            putArchive(chosenName);
           }
 
           queueRecordsInTransaction(pendingStore, options.pendingRecords);
@@ -3957,7 +3982,12 @@
       const dateStr = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
       const sanitizedSerial = (state.serialNumber || '00').replace(/[^a-zа-яё0-9]/gi, '_').substring(0, 24);
       const baseName = `${sanitizedSerial}_${dateStr}`;
-      const requestedName = canOverwrite ? state.lastSavedZipName : uniqueArchiveName(baseName, existingNames);
+      // Exclude this report's previous filename when checking collisions.
+      // This preserves the same name if the factory number did not change,
+      // and selects the new factory number when it did.
+      const namesForNewName = new Set(existingNames);
+      if (canOverwrite && state.lastSavedZipName) namesForNewName.delete(state.lastSavedZipName);
+      const requestedName = uniqueArchiveName(baseName, namesForNewName);
 
       const fbReportData = {
         reportId: reportIdForSave,
@@ -4022,10 +4052,12 @@
 
       generateBtn.innerText = '⏳ Сохранение архива...';
       const archiveDate = new Date().toISOString();
+      const previousSavedZipName = state.lastSavedZipName;
       const savedName = await saveArchiveAndOutboxAtomically({
         requestedName,
         baseName,
         allowOverwrite: canOverwrite,
+        oldArchiveName: canOverwrite ? state.lastSavedZipName : '',
         base64Data,
         emailBodyText,
         archiveDate,
@@ -4052,6 +4084,9 @@
         reportShared: false,
         cloudBackupStatus: 'pending'
       };
+      if (previousSavedZipName && previousSavedZipName !== savedName) {
+        savedArchives = savedArchives.filter(item => item.name !== previousSavedZipName);
+      }
       const oldIndex = savedArchives.findIndex(item => item.name === savedName);
       if (oldIndex >= 0) savedArchives[oldIndex] = archiveObject;
       else savedArchives.unshift(archiveObject);
