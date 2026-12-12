@@ -527,7 +527,7 @@
     </div>
   </div>
 
-  <footer>STM · Население · Версия 1.2</footer>
+  <footer>STM · Население · Версия 1.3</footer>
 </div>
 
 <div id="photoModal" class="modal">
@@ -538,7 +538,6 @@
 <div id="scannerModal">
   <div id="scannerModalClose">&times;</div>
   <div id="reader"></div>
-  <button type="button" id="scannerTorchBtn" class="secondary" disabled style="max-width: 500px; margin-top: 14px;">Включить фонарик</button>
   <div class="scanner-tip">Держите телефон на расстоянии 15–20 см от кода.<br>Приложение само приблизит изображение для лучшего фокуса.</div>
 </div>
 
@@ -2671,75 +2670,6 @@
 
   let html5QrCode = null;
   let scannerBusy = false;
-  let scannerTorchOn = false;
-
-  function getScannerVideoTrack() {
-    try {
-      const stream = html5QrCode &&
-        html5QrCode.renderedCamera &&
-        html5QrCode.renderedCamera.mediaStream;
-      const tracks = stream && stream.getVideoTracks ? stream.getVideoTracks() : [];
-      return tracks && tracks.length ? tracks[0] : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  function updateScannerTorchButton() {
-    const torchButton = document.getElementById('scannerTorchBtn');
-    if (!torchButton) return;
-
-    const scanning = Boolean(html5QrCode && html5QrCode.isScanning && getScannerVideoTrack());
-    // Safari on iPhone can support torch while getCapabilities() omits the torch
-    // property. Keep the control enabled during scanning and let applyConstraints
-    // confirm support instead of disabling it based on a capability probe.
-    torchButton.disabled = !scanning;
-    torchButton.textContent = scannerTorchOn ? 'Выключить фонарик' : 'Включить фонарик';
-  }
-
-  async function toggleScannerTorch() {
-    if (!html5QrCode || !html5QrCode.isScanning) return;
-
-    const track = getScannerVideoTrack();
-    if (!track || typeof track.applyConstraints !== 'function') {
-      showToast('Не удалось получить видеопоток камеры для фонарика.');
-      return;
-    }
-
-    const nextTorchState = !scannerTorchOn;
-    try {
-      // Preserve current camera settings (especially the rear camera selection)
-      // while adding the torch constraint required by WebKit/Safari.
-      let currentConstraints = {};
-      try {
-        if (typeof track.getConstraints === 'function') {
-          currentConstraints = track.getConstraints() || {};
-        }
-      } catch (_) {}
-
-      const nextConstraints = Object.assign({}, currentConstraints);
-      const advanced = Array.isArray(currentConstraints.advanced)
-        ? currentConstraints.advanced.filter(item => !Object.prototype.hasOwnProperty.call(item || {}, 'torch'))
-        : [];
-      advanced.push({ torch: nextTorchState });
-      nextConstraints.advanced = advanced;
-      delete nextConstraints.torch;
-
-      await track.applyConstraints(nextConstraints);
-      scannerTorchOn = nextTorchState;
-      updateScannerTorchButton();
-      showToast(scannerTorchOn ? 'Фонарик включён.' : 'Фонарик выключен.');
-    } catch (error) {
-      console.warn('STM: не удалось переключить фонарик:', error);
-      const detail = error && error.name === 'OverconstrainedError'
-        ? 'Эта камера не принимает команду включения фонарика.'
-        : 'Браузер или камера не разрешили включить фонарик.';
-      showToast(detail);
-      updateScannerTorchButton();
-    }
-  }
-
-  document.getElementById('scannerTorchBtn').addEventListener('click', toggleScannerTorch);
 
   async function stopWebScanner() {
     const modal = document.getElementById('scannerModal');
@@ -2749,8 +2679,6 @@
     } catch (err) {}
     html5QrCode = null;
     scannerBusy = false;
-    scannerTorchOn = false;
-    updateScannerTorchButton();
     modal.style.display = 'none';
   }
   async function startBarcodeScan(onSuccess) {
@@ -2760,8 +2688,6 @@
     }
     if (!window.isSecureContext) { showToast('Для камеры требуется защищенный режим.'); return; }
     scannerBusy = true;
-    scannerTorchOn = false;
-    updateScannerTorchButton();
     document.getElementById('scannerModal').style.display = 'flex';
     try {
       html5QrCode = new Html5Qrcode('reader');
@@ -2778,7 +2704,6 @@
         scannerBusy = false;
         stopWebScanner().then(() => onSuccess(decodedText));
       }, () => {});
-      updateScannerTorchButton();
     } catch (err) {
       await stopWebScanner();
       showToast('Не удалось открыть камеру для сканирования.');
