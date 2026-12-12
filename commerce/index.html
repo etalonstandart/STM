@@ -92,6 +92,14 @@
     .geo-error { background: #fee2e2; color: #b91c1c; }
     .geo-ready { background: #ffedd5; color: #c2410c; }
     
+    /* Отложенный отчёт: скрыто до явного нажатия кнопки удаления. */
+    #postponedDeleteConfirmModal[hidden] { display:none !important; }
+    #postponedDeleteConfirmModal.postponed-delete-modal { position:fixed; inset:0; z-index:7400; background:rgba(15,23,42,.72); padding:18px; align-items:center; justify-content:center; }
+    .postponed-delete-dialog { width:100%; max-width:370px; max-height:calc(100dvh - 40px); overflow-y:auto; background:#fff; border-radius:18px; padding:22px; box-shadow:0 18px 50px rgba(0,0,0,.25); }
+    .postponed-delete-dialog h3 { font-size:1.08rem; margin-bottom:9px; color:#991b1b; }
+    .postponed-delete-dialog p { color:#64748b; font-size:.86rem; line-height:1.45; margin-bottom:16px; }
+    .postponed-delete-actions { display:flex; gap:10px; }
+    .postponed-delete-actions button { flex:1; padding:12px 8px; margin:0; font-size:.9rem; }
     .inventory-main-card { overflow:hidden; }
     .inventory-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
     .inventory-heading h2 { margin:0; }
@@ -612,7 +620,7 @@
     </div>
   </div>
 
-  <div id="postponedDeleteConfirmModal" class="postponed-delete-modal">
+  <div id="postponedDeleteConfirmModal" class="postponed-delete-modal" hidden style="display:none;">
     <div class="postponed-delete-dialog">
       <h3>Удалить отложенный отчёт?</h3>
       <p id="postponedDeleteConfirmText">Отчёт и связанные с ним фотографии будут удалены с этого устройства. Отменить это действие нельзя.</p>
@@ -634,7 +642,7 @@
     </div>
   </div>
 
-  <footer>STM · Коммерция · Версия 1.6</footer>
+  <footer>STM · Коммерция · Версия 1.7</footer>
 </div>
 
 <div id="photoModal" class="modal">
@@ -4547,6 +4555,7 @@
 
   document.getElementById('postponedDeleteCancelBtn').addEventListener('click', () => {
     pendingPostponedDeleteId = null;
+    document.getElementById('postponedDeleteConfirmModal').hidden = true;
     document.getElementById('postponedDeleteConfirmModal').style.display = 'none';
   });
 
@@ -4562,7 +4571,8 @@
       tx.objectStore('photo_data').delete(postponedId);
       await idbTransactionDone(tx);
       pendingPostponedDeleteId = null;
-      document.getElementById('postponedDeleteConfirmModal').style.display = 'none';
+      document.getElementById('postponedDeleteConfirmModal').hidden = true;
+    document.getElementById('postponedDeleteConfirmModal').style.display = 'none';
       await loadPostponedList();
       updatePostponedCount();
       updateReportsCounters();
@@ -4617,7 +4627,7 @@
                 const modal = document.getElementById('postponedDeleteConfirmModal');
                 const details = document.getElementById('postponedDeleteConfirmText');
                 if (details) details.textContent = 'Отчёт «' + title + '» и связанные с ним фотографии будут удалены с этого устройства. Отменить это действие нельзя.';
-                if (modal) modal.style.display = 'flex';
+                if (modal) { modal.hidden = false; modal.style.display = 'flex'; }
             });
             container.appendChild(item);
         });
