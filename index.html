@@ -8,7 +8,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Фотоотчёты">
   <link rel="manifest" href="./manifest.json">
-  <link rel="apple-touch-icon" href="./icon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
+  <link rel="icon" type="image/png" href="./icon.png">
   <title>Фотоотчёты — Население и Коммерция</title>
   <style>
     :root { color-scheme:light; --page-bg:#fff4f6; }
@@ -38,7 +39,7 @@
   </style>
 </head>
 <body>
-  <section id="loginScreen" aria-label="Вход в приложение">
+  <section id="loginScreen" aria-label="Вход в приложение" hidden>
     <form id="loginForm" class="loginCard">
       <div aria-hidden="true" style="font-size:34px;">🔐</div>
       <h1>Корпоративный доступ</h1>
@@ -196,6 +197,15 @@
         try { window.localStorage.setItem(key, value); } catch (_) {}
       }
 
+      function applyModeAppearance(mode) {
+        const isCommerce = mode === 'commerce';
+        const background = isCommerce ? '#f1f7ff' : '#fff4f6';
+        const themeColor = isCommerce ? '#91b4dd' : '#d78c97';
+        document.documentElement.style.setProperty('--page-bg', background);
+        const themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) themeMeta.setAttribute('content', themeColor);
+      }
+
       function frameFor(mode) {
         return document.getElementById(MODES[mode].frameId);
       }
@@ -262,8 +272,7 @@
         if (currentFrame) currentFrame.hidden = true;
         const targetFrame = loadFrame(nextMode);
         activeMode = nextMode;
-        const themeColor = document.querySelector('meta[name="theme-color"]');
-        if (themeColor) themeColor.setAttribute('content', activeMode === 'commerce' ? '#91b4dd' : '#d78c97');
+        applyModeAppearance(activeMode);
         safeSet('stm-selected-mode', activeMode);
         isSwitching = false;
         showNotice('Открыт режим «' + MODES[activeMode].label + '». Предыдущая форма сохранена.', 2600);
@@ -295,8 +304,7 @@
 
       activeMode = safeGet('stm-selected-mode');
       if (!MODES[activeMode]) activeMode = 'population';
-      const startupThemeColor = document.querySelector('meta[name="theme-color"]');
-      if (startupThemeColor) startupThemeColor.setAttribute('content', activeMode === 'commerce' ? '#91b4dd' : '#d78c97');
+      applyModeAppearance(activeMode);
       setupFirebaseAuth().catch(error => {
         console.error('STM: Firebase Authentication не запустилась:', error);
         loginError.textContent = 'Не удалось подключиться к сервису входа. Проверьте интернет и обновите страницу.';

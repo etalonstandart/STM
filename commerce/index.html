@@ -1665,6 +1665,17 @@
     return bytes;
   }
 
+  function buildZipContentDisposition(filename) {
+    const safeName = String(filename || 'report.zip').split(/[\\/]/).pop();
+    const asciiName = safeName
+      .replace(/[\r\n]/g, '_')
+      .replace(/["\\;]/g, '_')
+      .replace(/[^\x20-\x7E]/g, '_') || 'report.zip';
+    const encodedName = encodeURIComponent(safeName)
+      .replace(/[!'()*]/g, char => '%' + char.charCodeAt(0).toString(16).toUpperCase());
+    return 'attachment; filename="' + asciiName + '"; filename*=UTF-8\'\'' + encodedName;
+  }
+
   const cloudUploadInProgress = new Set();
   let cloudUploadRetryRunning = false;
 
@@ -1692,6 +1703,7 @@
       const storageRef = fbStorage.ref().child(storagePath);
       await storageRef.put(zipBlob, {
         contentType: 'application/zip',
+        contentDisposition: buildZipContentDisposition(archive.name || (safeId + '.zip')),
         customMetadata: {
           reportId: String(archive.reportId || ''),
           archiveName: String(archive.name || ''),
@@ -2814,30 +2826,78 @@
   let html5QrCode = null;
   let scannerBusy = false;
   let scannerTorchOn = false;
+  let scannerTorchFeature = null;
 
   function updateScannerTorchButton() {
     const torchButton = document.getElementById('scannerTorchBtn');
     if (!torchButton) return;
-    torchButton.disabled = !html5QrCode || !html5QrCode.isScanning;
-    torchButton.textContent = scannerTorchOn ? 'Выключить фонарик' : 'Включить фонарик';
+
+    const scanning = Boolean(html5QrCode && html5QrCode.isScanning);
+    scannerTorchFeature = null;
+    let torchSupported = false;
+
+    if (scanning) {
+      try {
+        const cameraCapabilities = html5QrCode.getRunningTrackCameraCapabilities();
+        scannerTorchFeature = cameraCapabilities && cameraCapabilities.torchFeature();
+        torchSupported = Boolean(scannerTorchFeature && scannerTorchFeature.isSupported());
+      } catch (_) {
+        // Совместимость с версиями браузера/сканера, где CameraCapabilities недоступны.
+        try {
+          const track = html5QrCode.renderedCamera &&
+            html5QrCode.renderedCamera.mediaStream &&
+            html5QrCode.renderedCamera.mediaStream.getVideoTracks()[0];
+          const capabilities = track && typeof track.getCapabilities === 'function'
+            ? track.getCapabilities()
+            : null;
+          torchSupported = Boolean(capabilities && capabilities.torch);
+        } catch (_) {}
+      }
+    }
+
+    torchButton.disabled = !scanning || !torchSupported;
+    torchButton.textContent = !scanning
+      ? 'Включить фонарик'
+      : !torchSupported
+        ? 'Фонарик недоступен'
+        : scannerTorchOn ? 'Выключить фонарик' : 'Включить фонарик';
   }
 
   async function toggleScannerTorch() {
     if (!html5QrCode || !html5QrCode.isScanning) return;
-    if (typeof html5QrCode.applyVideoConstraints !== 'function') {
-      showToast('Фонарик недоступен в этом браузере или на этом устройстве.');
-      return;
-    }
 
     const nextTorchState = !scannerTorchOn;
     try {
-      await html5QrCode.applyVideoConstraints({
-        advanced: [{ torch: nextTorchState }]
-      });
+      if (!scannerTorchFeature && typeof html5QrCode.getRunningTrackCameraCapabilities === 'function') {
+        const cameraCapabilities = html5QrCode.getRunningTrackCameraCapabilities();
+        scannerTorchFeature = cameraCapabilities && cameraCapabilities.torchFeature();
+      }
+
+      if (scannerTorchFeature && scannerTorchFeature.isSupported()) {
+        // Штатный API html5-qrcode для включения фонарика камеры.
+        await scannerTorchFeature.apply(nextTorchState);
+      } else {
+        const track = html5QrCode.renderedCamera &&
+          html5QrCode.renderedCamera.mediaStream &&
+          html5QrCode.renderedCamera.mediaStream.getVideoTracks()[0];
+        if (!track || typeof track.applyConstraints !== 'function') {
+          throw new Error('Видеодорожка камеры недоступна.');
+        }
+        const capabilities = typeof track.getCapabilities === 'function' ? track.getCapabilities() : null;
+        if (capabilities && !capabilities.torch) {
+          throw new Error('Камера не поддерживает фонарик в этом браузере.');
+        }
+        await track.applyConstraints({ advanced: [{ torch: nextTorchState }] });
+      }
+
       scannerTorchOn = nextTorchState;
       updateScannerTorchButton();
-    } catch (err) {
-      showToast('Фонарик недоступен в этом браузере или на этом устройстве.');
+    } catch (error) {
+      console.warn('STM: не удалось переключить фонарик:', error);
+      showToast(error && error.message
+        ? error.message
+        : 'Не удалось включить фонарик. Проверьте поддержку камеры.');
+      updateScannerTorchButton();
     }
   }
 
@@ -2852,6 +2912,7 @@
     html5QrCode = null;
     scannerBusy = false;
     scannerTorchOn = false;
+    scannerTorchFeature = null;
     updateScannerTorchButton();
     modal.style.display = 'none';
   }
@@ -5240,7 +5301,12 @@
         a.name,
         { type: 'application/zip', lastModified: a.date ? new Date(a.date).getTime() : Date.now() }
       ));
-      const message = specificMessage || (records.length === 1 ? records[0].text : '') || 'Фотоотчет во вложении';
+      const reportTexts = records
+        .map(record => String(record.text || '').trim())
+        .filter(Boolean);
+      const message = reportTexts.length
+        ? reportTexts.join('\n\n--------------------\n\n')
+        : (specificMessage || 'Фотоотчет во вложении');
       let shareSupported = Boolean(navigator.share);
       if (shareSupported && typeof navigator.canShare === 'function') {
         try { shareSupported = navigator.canShare({ files }); }
