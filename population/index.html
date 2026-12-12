@@ -92,39 +92,58 @@
     .geo-error { background: #fee2e2; color: #b91c1c; }
     .geo-ready { background: #ffedd5; color: #c2410c; }
     
-    .inventory-main-card { overflow: hidden; }
-    .inventory-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:18px; }
-    .inventory-kicker { color:#668fbd; font-size:.68rem; font-weight:800; letter-spacing:.12em; margin-bottom:5px; }
-    .inventory-heading h2 { margin-bottom:7px; }
-    .inventory-subtitle { color:#64748b; font-size:.78rem; line-height:1.4; max-width:330px; }
-    .inventory-heading-icon { width:48px; height:48px; flex:0 0 48px; display:flex; align-items:center; justify-content:center; border-radius:15px; background:#edf4fc; font-size:1.5rem; }
-    .inventory-actions-title { font-size:.82rem; font-weight:800; color:#475569; margin:16px 0 9px; }
-    .inventory-actions-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
-    button.inventory-action { width:100%; min-height:68px; padding:10px; margin:0; border-radius:14px; display:flex; justify-content:flex-start; gap:10px; text-align:left; background:#f8fafc !important; color:#1e293b !important; border:1px solid #e2e8f0 !important; box-shadow:none; }
-    .inventory-action-icon { width:34px; height:34px; flex:0 0 34px; border-radius:11px; display:flex; align-items:center; justify-content:center; background:#e8f1ff; color:#356da8; font-size:1.25rem; font-weight:700; }
-    .inventory-action strong { display:block; font-size:.88rem; }
-    .inventory-action small { display:block; margin-top:3px; font-size:.68rem; color:#64748b; font-weight:500; }
-    .inventory-action-transfer .inventory-action-icon { background:#e9f7ef; color:#21834c; }
-    .inventory-action-return .inventory-action-icon { background:#fff3e7; color:#b96b20; }
-    .inventory-action-back .inventory-action-icon { background:#f1f5f9; color:#64748b; }
-    button.inventory-reset-btn { margin-top:12px; padding:11px; font-size:.85rem; border-radius:12px; }
-    .inventory-balance-switch { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
-    button.inventory-balance-tab { padding:11px 9px; border-radius:13px; border:1px solid #dbe4ef; background:#f8fafc !important; color:#475569 !important; box-shadow:none; display:block; text-align:left; }
-    button.inventory-balance-tab.active { background:#eaf2fc !important; border-color:#8eb2dc !important; color:#285b91 !important; }
-    .inventory-balance-tab small { display:block; font-size:.68rem; opacity:.75; margin-top:3px; font-weight:500; }
+    .inventory-main-card { overflow:hidden; }
+    .inventory-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
+    .inventory-heading h2 { margin:0; }
+    .inventory-heading-icon { width:42px; height:42px; flex:0 0 42px; display:flex; align-items:center; justify-content:center; border-radius:14px; background:#edf4fc; font-size:1.35rem; }
+    .inventory-actions-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    button.inventory-action { min-height:64px; width:100%; margin:0; padding:11px 12px; border-radius:15px; display:flex; align-items:center; justify-content:flex-start; gap:10px; text-align:left; background:#f7f9fc !important; color:#26384d !important; border:1px solid #e1e8f0 !important; box-shadow:none; }
+    .inventory-action-icon { width:34px; height:34px; flex:0 0 34px; border-radius:11px; display:flex; align-items:center; justify-content:center; background:#e5effb; color:#356da8; font-size:1.35rem; font-weight:700; }
+    .inventory-action strong { font-size:.9rem; }
+    .inventory-action-transfer .inventory-action-icon { background:#e4f4eb; color:#21834c; }
+    .inventory-action-return .inventory-action-icon { background:#fff0df; color:#b96b20; }
+    .inventory-action-history .inventory-action-icon { background:#eeeafd; color:#6954b5; }
+    button.inventory-back-btn { margin-top:10px; padding:11px; }
+    button.inventory-reset-btn { margin-top:10px; padding:11px; font-size:.84rem; border-radius:12px; }
+    .inventory-balance-switch { display:grid; grid-template-columns:1fr 1fr; gap:7px; padding:5px; background:#eef2f7; border-radius:15px; margin-bottom:12px; }
+    button.inventory-balance-tab { min-height:46px; padding:10px 8px; border-radius:11px; border:1px solid transparent !important; background:transparent !important; color:#64748b !important; box-shadow:none; display:block; text-align:center; font-size:.9rem; }
+    button.inventory-balance-tab.active { background:#315f91 !important; border-color:#315f91 !important; color:#fff !important; box-shadow:0 3px 8px rgba(49,95,145,.2) !important; }
+    .inventory-balance-tab small { display:block; font-size:.68rem; opacity:.82; margin-top:3px; font-weight:500; }
     .inventory-balance-tab strong { font-size:.9rem; }
     .inventory-model-row { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 11px; background:#f8fafc; border:1px solid #edf1f6; border-radius:11px; margin-bottom:6px; font-size:.82rem; }
     .inventory-model-row strong { white-space:nowrap; font-size:.88rem; }
     .inventory-model-row .negative { color:#dc2626; }
-    .materials-current-category { text-align:center; font-size:.78rem; color:#475569; background:#f1f5f9; border-radius:10px; padding:8px; margin:0 0 10px; }
-    .materials-tab-btn.active { background:#356da8 !important; color:#fff !important; border-color:#356da8 !important; }
-    .postponed-delete-modal { display:none; position:fixed; inset:0; z-index:7400; background:rgba(15,23,42,.72); padding:18px; align-items:center; justify-content:center; }
-    .postponed-delete-dialog { width:100%; max-width:360px; background:#fff; border-radius:18px; padding:22px; box-shadow:0 18px 50px rgba(0,0,0,.25); }
-    .postponed-delete-dialog h3 { font-size:1.08rem; margin-bottom:9px; color:#991b1b; }
-    .postponed-delete-dialog p { color:#64748b; font-size:.86rem; line-height:1.45; margin-bottom:16px; }
-    .postponed-delete-actions { display:flex; gap:10px; }
-    .postponed-delete-actions button { flex:1; padding:12px 8px; margin:0; font-size:.9rem; }
-    @media(max-width:360px) { .inventory-actions-grid { grid-template-columns:1fr; } }
+    .materials-tab-switch { display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:5px; background:#edf1f6; border-radius:14px; margin:0 0 12px; }
+    button.materials-tab-btn { min-height:44px; margin:0; padding:9px; border-radius:10px; background:transparent !important; color:#64748b !important; border:1px solid transparent !important; box-shadow:none !important; font-size:.9rem; }
+    button.materials-tab-btn.active { background:#315f91 !important; color:#fff !important; border-color:#315f91 !important; box-shadow:0 3px 8px rgba(49,95,145,.2) !important; }
+    .materials-list { max-height:min(42vh,390px); overflow-y:auto; overscroll-behavior:contain; padding:1px 2px 6px 0; -webkit-overflow-scrolling:touch; }
+    .materials-item-row { display:flex; align-items:center; gap:8px; min-height:54px; margin-bottom:6px; padding:7px 9px; background:#f8fafc; border:1px solid #edf1f6; border-radius:12px; }
+    .materials-item-name { flex:1; min-width:0; font-size:.86rem; color:#334155; line-height:1.25; }
+    .materials-item-balance { display:block; color:#94a3b8; font-size:.68rem; margin-top:3px; }
+    .inventory-qty-control { display:flex; align-items:center; gap:4px; flex:0 0 auto; }
+    .inventory-qty-control button { width:32px; height:36px; min-width:32px; padding:0; margin:0; border-radius:9px; background:#e9eff7 !important; color:#315f91 !important; border:1px solid #d7e1ed !important; box-shadow:none; font-size:1.2rem; }
+    .inventory-qty-control button:disabled { opacity:.35; }
+    .inventory-qty-control input { width:48px !important; height:36px; padding:4px !important; border-radius:9px !important; border:1px solid #cbd5e1 !important; text-align:center; font-size:.95rem !important; font-weight:700; background:#fff; }
+    .materials-comment-row { margin-top:10px; }
+    .materials-comment-row label { display:block; margin-bottom:5px; font-size:.82rem; color:#475569; }
+    .materials-comment-row input { padding:10px 12px !important; border-radius:10px !important; font-size:.9rem !important; }
+    #materialsInputModal { overflow:hidden; overscroll-behavior:contain; }
+    #materialsInputModal .materials-dialog { display:flex; flex-direction:column; width:100%; max-width:430px; max-height:calc(100dvh - 28px); max-height:calc(100vh - 28px); background:#fff; border-radius:22px; padding:18px 16px max(14px, env(safe-area-inset-bottom)); box-shadow:0 20px 60px rgba(0,0,0,.28); overflow:hidden; }
+    #materialsModalTitle { flex:0 0 auto; margin:0 0 12px !important; font-size:1.12rem !important; }
+    #materialsFormContainer { flex:1 1 auto; min-height:0; max-height:none !important; overflow-y:auto; margin:0 0 12px !important; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+    #materialsInputModal .materials-modal-actions { display:flex; flex:0 0 auto; gap:9px; padding-top:10px; border-top:1px solid #edf1f6; }
+    #materialsInputModal .materials-modal-actions button { min-height:48px; margin:0; padding:11px 8px; border-radius:13px; font-size:.92rem; }
+    .inventory-history-modal { display:none; position:fixed; inset:0; z-index:7350; align-items:center; justify-content:center; padding:14px; background:rgba(15,23,42,.68); }
+    .inventory-history-dialog { display:flex; flex-direction:column; width:100%; max-width:500px; max-height:85dvh; background:#fff; border-radius:20px; padding:18px; box-shadow:0 20px 60px rgba(0,0,0,.25); }
+    .inventory-history-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-bottom:12px; border-bottom:1px solid #edf1f6; }
+    .inventory-history-head h3 { margin:0; font-size:1.05rem; color:#1e293b; }
+    button.inventory-history-close { width:36px; height:36px; flex:0 0 36px; margin:0; padding:0; border-radius:50%; background:#eef2f7 !important; color:#475569 !important; box-shadow:none; font-size:1.3rem; }
+    #inventoryHistoryContainer { overflow-y:auto; min-height:0; padding-top:12px; -webkit-overflow-scrolling:touch; }
+    .inventory-history-entry { padding:11px 12px; background:#f8fafc; border:1px solid #edf1f6; border-left:3px solid #668fbd; border-radius:12px; margin-bottom:8px; }
+    .inventory-history-entry-title { font-weight:700; font-size:.84rem; color:#26384d; }
+    .inventory-history-entry-items { font-size:.8rem; color:#475569; margin-top:4px; line-height:1.4; }
+    .inventory-history-entry-meta { font-size:.7rem; color:#94a3b8; margin-top:5px; }
+    @media(max-width:360px) { .inventory-actions-grid { gap:7px; } button.inventory-action { padding:9px; gap:7px; } .inventory-action-icon { width:30px; height:30px; flex-basis:30px; } .inventory-qty-control { gap:3px; } .inventory-qty-control button { width:29px; min-width:29px; } .inventory-qty-control input { width:40px !important; } }
     .archive-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; transition: padding-bottom 0.3s; }
     .archive-item { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; display: flex; align-items: center; gap: 12px; transition: background 0.2s; position: relative; }
     .archive-item.selected { background: #dbeafe; border-color: #3b82f6; }
@@ -515,26 +534,18 @@
   <div id="inventoryScreen" class="hidden">
     <div class="card inventory-main-card">
       <div class="inventory-heading">
-        <div>
-          <div class="inventory-kicker">ЛИЧНЫЙ УЧЁТ</div>
-          <h2>Мои материалы</h2>
-          <div class="inventory-subtitle">Остатки обновляются автоматически после установок. Получение можно внести позже.</div>
-        </div>
+        <h2>Мои материалы</h2>
         <div class="inventory-heading-icon">📦</div>
       </div>
       <div id="inventoryBalanceContainer" style="margin-bottom: 16px;"></div>
-      <div class="inventory-actions-title">Быстрые действия</div>
       <div class="inventory-actions-grid">
-        <button id="receiveMaterialsBtn" class="inventory-action inventory-action-receive"><span class="inventory-action-icon">＋</span><span><strong>Получить</strong><small>Добавить материалы</small></span></button>
-        <button id="transferMaterialsBtn" class="inventory-action inventory-action-transfer"><span class="inventory-action-icon">⇄</span><span><strong>Передать</strong><small>Коллеге</small></span></button>
-        <button id="returnMaterialsBtn" class="inventory-action inventory-action-return"><span class="inventory-action-icon">↩</span><span><strong>Вернуть</strong><small>На склад</small></span></button>
-        <button id="backFromInventoryBtn" class="inventory-action inventory-action-back"><span class="inventory-action-icon">←</span><span><strong>Назад</strong><small>К отчётам</small></span></button>
+        <button id="receiveMaterialsBtn" class="inventory-action inventory-action-receive"><span class="inventory-action-icon">＋</span><strong>Получить</strong></button>
+        <button id="transferMaterialsBtn" class="inventory-action inventory-action-transfer"><span class="inventory-action-icon">⇄</span><strong>Передать</strong></button>
+        <button id="returnMaterialsBtn" class="inventory-action inventory-action-return"><span class="inventory-action-icon">↩</span><strong>Вернуть</strong></button>
+        <button id="inventoryHistoryOpenBtn" class="inventory-action inventory-action-history"><span class="inventory-action-icon">↻</span><strong>История</strong></button>
       </div>
+      <button id="backFromInventoryBtn" class="action-btn-outline inventory-back-btn">Назад</button>
       <button id="resetAllMaterialsBtn" class="action-btn-danger inventory-reset-btn">Обнулить все материалы</button>
-    </div>
-    <div class="card">
-      <h2 style="font-size: 1rem;">История операций</h2>
-      <div id="inventoryHistoryContainer" style="font-size: 0.85rem;"></div>
     </div>
   </div>
 
@@ -670,14 +681,23 @@
   </div>
 </div>
 
-<div id="materialsInputModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 7100; justify-content: center; align-items: center; padding: 16px; overflow-y: auto;">
-  <div style="background: white; border-radius: 16px; padding: 20px; width: 100%; max-width: 400px; max-height: 90vh; overflow-y: auto;">
-    <h3 id="materialsModalTitle" style="margin: 0 0 16px 0; font-size: 1.1rem; color: #1e293b; text-align: center;">Материалы</h3>
-    <div id="materialsFormContainer" style="max-height: 60vh; overflow-y: auto; margin-bottom: 16px;"></div>
-    <div style="display: flex; gap: 10px;">
-      <button id="materialsModalCancelBtn" class="secondary" style="flex: 1; padding: 12px; font-size: 0.95rem; margin: 0;">Отмена</button>
-      <button id="materialsModalSaveBtn" style="flex: 1; padding: 12px; font-size: 0.95rem; margin: 0;">Сохранить</button>
+<div id="materialsInputModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,.72); z-index:7100; justify-content:center; align-items:center; padding:14px;">
+  <div class="materials-dialog">
+    <h3 id="materialsModalTitle">Материалы</h3>
+    <div id="materialsFormContainer"></div>
+    <div class="materials-modal-actions">
+      <button id="materialsModalCancelBtn" class="secondary">Отмена</button>
+      <button id="materialsModalSaveBtn">Сохранить</button>
     </div>
+  </div>
+</div>
+<div id="inventoryHistoryModal" class="inventory-history-modal">
+  <div class="inventory-history-dialog">
+    <div class="inventory-history-head">
+      <h3>История операций</h3>
+      <button type="button" id="inventoryHistoryCloseBtn" class="inventory-history-close" aria-label="Закрыть">×</button>
+    </div>
+    <div id="inventoryHistoryContainer"></div>
   </div>
 </div>
 
@@ -4619,7 +4639,7 @@
     let html = '<div class="inventory-balance-switch">';
     html += '<button type="button" class="inventory-balance-tab ' + (activeTab === 'counters' ? 'active' : '') + '" data-inventory-tab="counters"><strong>Счётчики</strong><small>Баланс: ' + counterTotal + ' шт.</small></button>';
     html += '<button type="button" class="inventory-balance-tab ' + (activeTab === 'kmch' ? 'active' : '') + '" data-inventory-tab="kmch"><strong>КМЧ</strong><small>Баланс: ' + kmchTotal + ' шт.</small></button>';
-    html += '</div><div style="font-size:.76rem;font-weight:700;color:#64748b;margin:0 0 8px;">' + categoryName + ' · текущие остатки</div>';
+    html += '</div>';
     let hasItems = false;
     models.forEach(model => {
       const qty = Number(bal[model]) || 0;
@@ -4640,27 +4660,35 @@
   function renderInventoryHistory() {
     const container = document.getElementById('inventoryHistoryContainer');
     if (!container) return;
-    if (state.inventoryOperations.length === 0) {
-      container.innerHTML = '<div style="text-align: center; color: #64748b; padding: 12px;">Операций нет.</div>';
+    if (!state.inventoryOperations.length) {
+      container.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:28px 12px;">Операций пока нет</div>';
       return;
     }
-    const typeLabels = {
-      receive: '➕ Получено',
-      install: '🔧 Установлено',
-      transfer_out: '↗️ Передано',
-      transfer_in: '↙️ Получено от коллеги',
-      return: '↩️ Возврат на склад',
-      reset: '🧹 Обнуление'
-    };
+    const typeLabels = { receive:'Получено', install:'Установлено', transfer_out:'Передано', transfer_in:'Получено от коллеги', return:'Возврат', reset:'Обнуление' };
     let html = '';
-    state.inventoryOperations.slice(0, 50).forEach(op => {
-      const dt = op.timestamp ? new Date(op.timestamp).toLocaleString('ru-RU', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '—';
-      const label = typeLabels[op.type] || op.type;
-      const itemsStr = (op.items || []).map(it => it.model + ' × ' + it.qty).join(', ');
-      html += '<div style="padding: 8px; background: #f8fafc; border-radius: 8px; margin-bottom: 6px; border-left: 3px solid #2b7a4b;"><div style="font-weight: 600; font-size: 0.8rem;">' + label + '</div><div style="font-size: 0.8rem; color: #334155; margin-top: 2px;">' + escapeHtml(itemsStr) + '</div><div style="font-size: 0.7rem; color: #94a3b8; margin-top: 2px;">' + dt + (op.comment ? ' · ' + escapeHtml(op.comment) : '') + '</div></div>';
+    state.inventoryOperations.slice(0, 100).forEach(op => {
+      const dt = op.timestamp ? new Date(op.timestamp).toLocaleString('ru-RU', {day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'}) : '—';
+      const itemsStr = (op.items || []).map(it => escapeHtml(it.model) + ' × ' + Number(it.qty || 0)).join(', ');
+      html += '<div class="inventory-history-entry"><div class="inventory-history-entry-title">' + (typeLabels[op.type] || escapeHtml(op.type)) + '</div><div class="inventory-history-entry-items">' + itemsStr + '</div><div class="inventory-history-entry-meta">' + dt + (op.targetInstaller ? ' · ' + escapeHtml(op.targetInstaller) : '') + (op.comment ? ' · ' + escapeHtml(op.comment) : '') + '</div></div>';
     });
     container.innerHTML = html;
   }
+
+  function openInventoryHistory() {
+    renderInventoryHistory();
+    document.getElementById('inventoryHistoryModal').style.display = 'flex';
+  }
+  function closeInventoryHistory() {
+    document.getElementById('inventoryHistoryModal').style.display = 'none';
+  }
+  document.getElementById('inventoryHistoryOpenBtn').addEventListener('click', openInventoryHistory);
+  document.getElementById('inventoryHistoryCloseBtn').addEventListener('click', closeInventoryHistory);
+  document.getElementById('inventoryHistoryModal').addEventListener('click', ev => {
+    if (ev.target.id === 'inventoryHistoryModal') closeInventoryHistory();
+  });
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') closeInventoryHistory();
+  });
 
   function closeMaterialsModal() {
     const modal = document.getElementById('materialsInputModal');
@@ -4676,69 +4704,69 @@
     const title = document.getElementById('materialsModalTitle');
     const form = document.getElementById('materialsFormContainer');
     form.innerHTML = '';
-    
-    const titles = { receive: 'Получить материалы', transfer_out: 'Передать материалы', return: 'Вернуть на склад' };
+    const titles = { receive:'Получить материалы', transfer_out:'Передать материалы', return:'Вернуть на склад' };
     title.innerText = titles[opType] || 'Материалы';
-    
     const currentBalance = calculateMyBalance();
     const showOnlyAvailable = (opType === 'return' || opType === 'transfer_out');
-    
     let html = '';
-    
     if (opType === 'transfer_out') {
-      html += '<div style="margin-bottom: 12px;"><label style="font-size: 0.85rem; font-weight: 500; color: #334155; display: block; margin-bottom: 6px;">Кому передаёте (ФИО):</label><input type="text" id="transferTargetInput" placeholder="ФИО коллеги" style="width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #cbd5e1; font-size: 0.95rem;"></div>';
+      html += '<div style="margin-bottom:10px;"><label style="display:block;margin-bottom:5px;font-size:.82rem;color:#475569;">Кому передаёте</label><input type="text" id="transferTargetInput" placeholder="ФИО коллеги" style="width:100%;padding:10px 12px;border-radius:10px;font-size:.92rem;"></div>';
     }
-    
-    html += '<div style="display: flex; gap: 8px; margin-bottom: 12px;">';
-    html += '<button type="button" id="tabBtnCounters" class="materials-tab-btn active" data-tab="counters" style="flex: 1; padding: 10px; border-radius: 10px; font-size: 0.9rem; font-weight: 600; background: #356da8; color: white; border: none; box-shadow: none;">Счётчики</button>';
-    html += '<button type="button" id="tabBtnKmch" class="materials-tab-btn" data-tab="kmch" style="flex: 1; padding: 10px; border-radius: 10px; font-size: 0.9rem; font-weight: 600; background: #e2e8f0; color: #334155; border: none; box-shadow: none;">КМЧ</button>';
+    html += '<div class="materials-tab-switch">';
+    html += '<button type="button" id="tabBtnCounters" class="materials-tab-btn active">Счётчики</button>';
+    html += '<button type="button" id="tabBtnKmch" class="materials-tab-btn">КМЧ</button>';
     html += '</div>';
-    html += '<div id="materialsCurrentCategory" class="materials-current-category">Выбран раздел: СЧЁТЧИКИ</div>';
-
-    html += '<div id="matTabCounters" style="max-height: 45vh; overflow-y: auto;">';
-    let countersHas = false;
-    COUNTER_MODELS.forEach(m => {
-      const bal = currentBalance[m] || 0;
-      if (showOnlyAvailable && bal <= 0) return;
-      countersHas = true;
-      const shortName = m.replace('СМТ-Смарт ', 'СМТ ').replace('СМТ-Комплекс ', 'СМТ-К ').replace('Миртек G', 'Миртек ').replace('НЕО G', 'НЕО ');
-      html += '<div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 8px 10px; background: #f8fafc; border-radius: 8px;">';
-      html += '<span style="flex: 1; font-size: 0.85rem; color: #334155;">' + escapeHtml(shortName) + '</span>';
-      if (showOnlyAvailable) html += '<span style="font-size: 0.75rem; color: #94a3b8;">ост: ' + bal + '</span>';
-      html += '<input type="text" inputmode="numeric" pattern="[0-9]*" data-model="' + escapeHtml(m) + '" data-max="' + (showOnlyAvailable ? bal : 999999) + '" class="invQtyInput" placeholder="0" style="width: 55px; padding: 6px; border-radius: 8px; border: 1px solid #cbd5e1; text-align: center; font-size: 0.9rem;">';
-      html += '</div>';
-    });
-    if (!countersHas) html += '<div style="text-align: center; color: #94a3b8; padding: 20px;">Нет счётчиков</div>';
-    html += '</div>';
-    
-    html += '<div id="matTabKmch" style="max-height: 45vh; overflow-y: auto; display: none;">';
-    let kmchHas = false;
-    KMCH_MODELS.forEach(m => {
-      const bal = currentBalance[m] || 0;
-      if (showOnlyAvailable && bal <= 0) return;
-      kmchHas = true;
-      html += '<div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 8px 10px; background: #f8fafc; border-radius: 8px;">';
-      html += '<span style="flex: 1; font-size: 0.85rem; color: #334155;">' + escapeHtml(m) + '</span>';
-      if (showOnlyAvailable) html += '<span style="font-size: 0.75rem; color: #94a3b8;">ост: ' + bal + '</span>';
-      html += '<input type="text" inputmode="numeric" pattern="[0-9]*" data-model="' + escapeHtml(m) + '" data-max="' + (showOnlyAvailable ? bal : 999999) + '" class="invQtyInput" placeholder="0" style="width: 55px; padding: 6px; border-radius: 8px; border: 1px solid #cbd5e1; text-align: center; font-size: 0.9rem;">';
-      html += '</div>';
-    });
-    if (!kmchHas) html += '<div style="text-align: center; color: #94a3b8; padding: 20px;">Нет КМЧ</div>';
-    html += '</div>';
-    
-    html += '<div style="margin-top: 12px;"><label style="font-size: 0.85rem; font-weight: 500; color: #334155; display: block; margin-bottom: 6px;">Комментарий:</label><input type="text" id="inventoryOpComment" placeholder="Необязательно" style="width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #cbd5e1; font-size: 0.9rem;"></div>';
-    
+    const buildRows = (models, isAvailable) => {
+      let rows = '';
+      let count = 0;
+      models.forEach(model => {
+        const balance = Number(currentBalance[model]) || 0;
+        if (showOnlyAvailable && balance <= 0) return;
+        count++;
+        const shortName = model.replace('СМТ-Смарт ', 'СМТ ').replace('СМТ-Комплекс ', 'СМТ-К ').replace('Миртек G', 'Миртек ').replace('НЕО G', 'НЕО ');
+        const max = showOnlyAvailable ? balance : 999999;
+        rows += '<div class="materials-item-row"><div class="materials-item-name">' + escapeHtml(shortName) + (showOnlyAvailable ? '<span class="materials-item-balance">Остаток: ' + balance + '</span>' : '') + '</div><div class="inventory-qty-control"><button type="button" data-qty-step="-1" aria-label="Уменьшить">−</button><input type="text" inputmode="numeric" pattern="[0-9]*" data-model="' + escapeHtml(model) + '" data-max="' + max + '" class="invQtyInput" value="0" aria-label="Количество ' + escapeHtml(shortName) + '"><button type="button" data-qty-step="1" aria-label="Увеличить">+</button></div></div>';
+      });
+      return rows || '<div style="text-align:center;color:#94a3b8;padding:20px 8px;">Нет доступных позиций</div>';
+    };
+    html += '<div id="matTabCounters" class="materials-list">' + buildRows(COUNTER_MODELS, false) + '</div>';
+    html += '<div id="matTabKmch" class="materials-list" style="display:none;">' + buildRows(KMCH_MODELS, false) + '</div>';
+    html += '<div class="materials-comment-row"><label for="inventoryOpComment">Комментарий</label><input type="text" id="inventoryOpComment" placeholder="Комментарий к операции" style="width:100%;"></div>';
     form.innerHTML = html;
     modal.style.display = 'flex';
-    
+
+    const refreshStepper = input => {
+      const control = input.closest('.inventory-qty-control');
+      if (!control) return;
+      const value = Math.max(0, parseInt(input.value, 10) || 0);
+      const max = Number(input.dataset.max) || 999999;
+      control.querySelector('[data-qty-step="-1"]').disabled = value <= 0;
+      control.querySelector('[data-qty-step="1"]').disabled = value >= max;
+    };
+    form.querySelectorAll('.invQtyInput').forEach(input => {
+      input.addEventListener('input', () => {
+        input.value = String(input.value).replace(/[^0-9]/g, '').slice(0, 6);
+        const max = Number(input.dataset.max) || 999999;
+        if ((parseInt(input.value, 10) || 0) > max) input.value = String(max);
+        refreshStepper(input);
+      });
+      refreshStepper(input);
+    });
+    form.querySelectorAll('[data-qty-step]').forEach(button => {
+      button.addEventListener('click', () => {
+        const input = button.closest('.inventory-qty-control').querySelector('.invQtyInput');
+        const step = Number(button.dataset.qtyStep);
+        const max = Number(input.dataset.max) || 999999;
+        input.value = String(Math.max(0, Math.min(max, (parseInt(input.value, 10) || 0) + step)));
+        input.dispatchEvent(new Event('input', { bubbles:true }));
+      });
+    });
     const setMaterialsCategory = category => {
       const countersActive = category === 'counters';
       document.getElementById('matTabCounters').style.display = countersActive ? 'block' : 'none';
-      document.getElementById('matTabKmch').style.display = countersActive ? 'none' : 'block';
       document.getElementById('tabBtnCounters').classList.toggle('active', countersActive);
       document.getElementById('tabBtnKmch').classList.toggle('active', !countersActive);
-      const currentLabel = document.getElementById('materialsCurrentCategory');
-      if (currentLabel) currentLabel.textContent = 'Выбран раздел: ' + (countersActive ? 'СЧЁТЧИКИ' : 'КМЧ');
+      document.getElementById('matTabKmch').style.display = countersActive ? 'none' : 'block';
     };
     document.getElementById('tabBtnCounters').addEventListener('click', () => setMaterialsCategory('counters'));
     document.getElementById('tabBtnKmch').addEventListener('click', () => setMaterialsCategory('kmch'));
