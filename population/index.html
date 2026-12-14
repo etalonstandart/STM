@@ -598,7 +598,7 @@
     </div>
   </div>
 
-  <footer>STM · Население · Версия 1.7</footer>
+  <footer>STM · Население · Версия 1.8</footer>
 </div>
 
 <div id="photoModal" class="modal">
@@ -3381,19 +3381,53 @@
       if (cfg.hasSimInput) {
         const inputDiv = document.createElement('div'); 
         inputDiv.className = 'dynamic-input-row';
-        inputDiv.innerHTML = `<input type="text" inputmode="numeric" pattern="[0-9]*" placeholder="Введите № SIM-карты" value="${escapeHtml(state.simCardNumber) || ''}" class="${state.simCardNumber ? 'valid' : ''}">
-          <button class="scan-btn scan-mini-btn" type="button" aria-label="Сканировать">📷</button>`;
-        const inputField = inputDiv.querySelector('input');
-        inputField.addEventListener('input', (e) => { state.simCardNumber = e.target.value.trim(); e.target.classList.toggle('valid', state.simCardNumber !== ''); saveDraft(); validateForm(); });
-        inputDiv.querySelector('.scan-btn').addEventListener('click', () => {
+        const inputDiv = document.createElement('div');
+        inputDiv.className = 'sim-input-block';
+        const simIsExempt = Boolean(state.noSimCard);
+        inputDiv.innerHTML = `
+          <div class="dynamic-input-row">
+            <input type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+              placeholder="Введите или отсканируйте № SIM-карты"
+              value="${escapeHtml(state.simCardNumber) || ''}"
+              class="${isValidSimCardNumber(state.simCardNumber) ? 'valid' : ''}" ${simIsExempt ? 'disabled' : ''}>
+            <button class="scan-btn scan-mini-btn" type="button" aria-label="Сканировать" ${simIsExempt ? 'disabled' : ''}>📷</button>
+          </div>
+          <label class="sim-no-card-option" style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:.9rem;">
+            <input type="checkbox" class="sim-no-card-checkbox" ${simIsExempt ? 'checked' : ''}>
+            <span>Нет SIM-карты</span>
+          </label>
+          <div class="sim-validation-message" role="alert" aria-live="polite" style="display:none;color:#dc2626;font-size:.82rem;margin-top:7px;">Введите номер SIM-карты корректно!</div>`;
+        const inputField = inputDiv.querySelector('input[type="text"]');
+        const noSimCheckbox = inputDiv.querySelector('.sim-no-card-checkbox');
+        const scanButton = inputDiv.querySelector('.scan-btn');
+        const errorMessage = inputDiv.querySelector('.sim-validation-message');
+        const updateSimValidation = () => {
+          const value = inputField.value.trim();
+          const valid = isValidSimCardNumber(value);
+          const exempt = noSimCheckbox.checked;
+          state.noSimCard = exempt;
+          state.simCardNumber = exempt ? '' : value;
+          inputField.disabled = exempt;
+          scanButton.disabled = exempt;
+          inputField.classList.toggle('valid', !exempt && valid);
+          errorMessage.style.display = !exempt && value !== '' && !valid ? 'block' : 'none';
+          saveDraft();
+          validateForm();
+        };
+        inputField.addEventListener('input', updateSimValidation);
+        noSimCheckbox.addEventListener('change', () => {
+          if (noSimCheckbox.checked) {
+            inputField.value = '';
+          }
+          updateSimValidation();
+        });
+        scanButton.addEventListener('click', () => {
           startBarcodeScan((scannedText) => {
-            inputField.value = scannedText;
-            state.simCardNumber = scannedText;
-            inputField.classList.add('valid');
-            saveDraft();
-            validateForm();
+            inputField.value = String(scannedText == null ? '' : scannedText).trim();
+            updateSimValidation();
           }, 'sim');
         });
+        item.appendChild(inputDiv);
         item.appendChild(inputDiv);
       }
 
@@ -3844,6 +3878,11 @@
     }
   }
 
+  function isValidSimCardNumber(value) {
+    // 18 digits starting with 8970199; an optional 19th Latin letter is allowed.
+    return /^8970199\\d{11}[A-Za-z]?$/.test(String(value == null ? '' : value).trim());
+  }
+
   function validateForm() {
     if (state.archiveFresh) {
       generateBtn.disabled = true;
@@ -3893,7 +3932,7 @@
         }
     }
 
-    const m5 = state.serialNumber !== ''; const m6 = state.newGasDirection !== ''; const m7 = state.simCardNumber !== '';
+    const m5 = state.serialNumber !== ''; const m6 = state.newGasDirection !== ''; const m7 = Boolean(state.noSimCard) || isValidSimCardNumber(state.simCardNumber);
     const reportReady = Boolean(mainFieldsValid && allPhotosExist && m1 && m2 && m3 && m4 && m5 && m6 && m7);
     generateBtn.disabled = !reportReady;
     generateBtn.classList.toggle('stm-ready-action', reportReady);
@@ -3929,7 +3968,7 @@
         if (m < state.oldMeterCount) oldMeterText += "--------------------\n";
     }
 
-    let text = `• Город: ${state.cityName || 'не указан'}\n• Объект: Частный дом\n• Адрес: ${state.address}\n• Расположение: ${state.uirgLocation || 'не указано'}\n• GPS: ${gps}\n• Должность: Собственник\n• Потребитель: ${state.consumerName}\n• ЛС: ${state.accountNumber}\n--------------------\n${oldMeterText}--------------------\n• Модель нового: ${state.meterModel}\n• № нового: ${state.serialNumber}\n• Направление: ${state.newGasDirection || 'нет'}\n• SIM: ${state.simCardNumber || 'нет'}\n--------------------\n• Комментарий: ${state.comment || 'нет'}\n--------------------\n• Монтажник: ${state.installerName}\n• ${datetime}\n• Версия приложения: ${getAppVersionFromFooter()}`;
+    let text = `• Город: ${state.cityName || 'не указан'}\n• Объект: Частный дом\n• Адрес: ${state.address}\n• Расположение: ${state.uirgLocation || 'не указано'}\n• GPS: ${gps}\n• Должность: Собственник\n• Потребитель: ${state.consumerName}\n• ЛС: ${state.accountNumber}\n--------------------\n${oldMeterText}--------------------\n• Модель нового: ${state.meterModel}\n• № нового: ${state.serialNumber}\n• Направление: ${state.newGasDirection || 'нет'}\n• SIM: ${state.noSimCard ? 'Нет сим карты' : (state.simCardNumber || 'нет')}\n--------------------\n• Комментарий: ${state.comment || 'нет'}\n--------------------\n• Монтажник: ${state.installerName}\n• ${datetime}\n• Версия приложения: ${getAppVersionFromFooter()}`;
     return text;
   }
 
@@ -4295,7 +4334,7 @@
       controllerSeal: '', oldMeterCount: 1, oldMeterModel: '', oldMeterSerial: '', oldMeterReadings: '',
       oldMeterModel2: '', oldMeterSerial2: '', oldMeterReadings2: '', controllerSeal2: '',
       oldMeterModel3: '', oldMeterSerial3: '', oldMeterReadings3: '', controllerSeal3: '',
-      newGasDirection: '', simCardNumber: '', noOldMeter: false, comment: '', coordinates: null,
+      newGasDirection: '', simCardNumber: '', noSimCard: false, noOldMeter: false, comment: '', coordinates: null,
       creationDate: null, gpsLocked: false,
       photos: Array.from({ length: mandatoryConfig.length }, () => []),
       photos2: Array.from({ length: mandatoryConfig.length }, () => []),
