@@ -2398,6 +2398,7 @@
       oldMeterReadings: state.oldMeterReadings || '',
       newGasDirection: state.newGasDirection || '',
       simCardNumber: state.simCardNumber || '',
+      noSimCard: Boolean(state.noSimCard),
       noOldMeter: Boolean(state.noOldMeter),
       comment: state.comment || '',
       oldMeterCount: state.oldMeterCount || 1,
@@ -2599,6 +2600,7 @@
       state.controllerSeal3 = d.controllerSeal3 || '';
       state.newGasDirection = d.newGasDirection || '';
       state.simCardNumber = d.simCardNumber || '';
+      state.noSimCard = Boolean(d.noSimCard);
       state.noOldMeter = Boolean(d.noOldMeter);
       state.comment = d.comment || '';
       state.coordinates = d.coordinates || null;
@@ -3379,8 +3381,6 @@
       }
 
       if (cfg.hasSimInput) {
-        const inputDiv = document.createElement('div'); 
-        inputDiv.className = 'dynamic-input-row';
         const inputDiv = document.createElement('div');
         inputDiv.className = 'sim-input-block';
         const simIsExempt = Boolean(state.noSimCard);
@@ -3427,7 +3427,6 @@
             updateSimValidation();
           }, 'sim');
         });
-        item.appendChild(inputDiv);
         item.appendChild(inputDiv);
       }
 
@@ -3880,7 +3879,7 @@
 
   function isValidSimCardNumber(value) {
     // 18 digits starting with 8970199; an optional 19th Latin letter is allowed.
-    return /^8970199\\d{11}[A-Za-z]?$/.test(String(value == null ? '' : value).trim());
+    return /^8970199\d{11}[A-Za-z]?$/.test(String(value == null ? '' : value).trim());
   }
 
   function validateForm() {
