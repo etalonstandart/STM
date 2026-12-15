@@ -51,8 +51,28 @@ jobs:
             -o android/app/src/main/res/drawable-nodpi/ic_launcher.png
           file android/app/src/main/res/drawable-nodpi/ic_launcher.png
 
+      - name: Detect signing configuration
+        id: signing
+        shell: bash
+        env:
+          STM_RELEASE_KEYSTORE_BASE64: ${{ secrets.STM_RELEASE_KEYSTORE_BASE64 }}
+          STM_RELEASE_STORE_PASSWORD: ${{ secrets.STM_RELEASE_STORE_PASSWORD }}
+          STM_RELEASE_KEY_ALIAS: ${{ secrets.STM_RELEASE_KEY_ALIAS }}
+          STM_RELEASE_KEY_PASSWORD: ${{ secrets.STM_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]] && \
+             [[ -n "$STM_RELEASE_KEYSTORE_BASE64" ]] && \
+             [[ -n "$STM_RELEASE_STORE_PASSWORD" ]] && \
+             [[ -n "$STM_RELEASE_KEY_ALIAS" ]] && \
+             [[ -n "$STM_RELEASE_KEY_PASSWORD" ]]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Decode persistent release keystore
-        if: ${{ github.event_name == 'workflow_dispatch' && secrets.STM_RELEASE_KEYSTORE_BASE64 != '' }}
+        if: steps.signing.outputs.release == 'true'
         shell: bash
         env:
           STM_RELEASE_KEYSTORE_BASE64: ${{ secrets.STM_RELEASE_KEYSTORE_BASE64 }}
@@ -62,12 +82,12 @@ jobs:
           chmod 600 "$RUNNER_TEMP/stm-release.jks"
 
       - name: Build debug APK (compatible test install)
-        if: ${{ github.event_name != 'workflow_dispatch' || secrets.STM_RELEASE_KEYSTORE_BASE64 == '' }}
+        if: steps.signing.outputs.release != 'true'
         working-directory: android
         run: gradle --no-daemon assembleDebug
 
       - name: Build signed release APK
-        if: ${{ github.event_name == 'workflow_dispatch' && secrets.STM_RELEASE_KEYSTORE_BASE64 != '' }}
+        if: steps.signing.outputs.release == 'true'
         working-directory: android
         env:
           STM_RELEASE_STORE_FILE: ${{ runner.temp }}/stm-release.jks
@@ -77,7 +97,7 @@ jobs:
         run: gradle --no-daemon assembleRelease
 
       - name: Upload debug APK
-        if: ${{ github.event_name != 'workflow_dispatch' || secrets.STM_RELEASE_KEYSTORE_BASE64 == '' }}
+        if: steps.signing.outputs.release != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: STM-Android-debug
@@ -86,7 +106,7 @@ jobs:
           retention-days: 30
 
       - name: Upload signed release APK
-        if: ${{ github.event_name == 'workflow_dispatch' && secrets.STM_RELEASE_KEYSTORE_BASE64 != '' }}
+        if: steps.signing.outputs.release == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: STM-Android-release
