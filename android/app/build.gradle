@@ -1,0 +1,63 @@
+plugins {
+    id "com.android.application"
+}
+
+def stmReleaseStoreFile = System.getenv("STM_RELEASE_STORE_FILE")
+def stmReleaseStorePassword = System.getenv("STM_RELEASE_STORE_PASSWORD")
+def stmReleaseKeyAlias = System.getenv("STM_RELEASE_KEY_ALIAS")
+def stmReleaseKeyPassword = System.getenv("STM_RELEASE_KEY_PASSWORD")
+def stmReleaseSigningAvailable = stmReleaseStoreFile && stmReleaseStorePassword &&
+    stmReleaseKeyAlias && stmReleaseKeyPassword && file(stmReleaseStoreFile).exists()
+
+android {
+    namespace "ru.etalonstandart.stm"
+    compileSdk 35
+
+    defaultConfig {
+        // Stable application identity for all future STM Android updates.
+        // Release builds use the persistent keystore configured in GitHub Actions secrets.
+        // A one-time reinstall is required when moving from the previous .v3 package.
+        applicationId "ru.etalonstandart.stm"
+        minSdk 24
+        targetSdk 35
+        versionCode 4
+        versionName "1.0.3"
+        buildConfigField "String", "STM_WEB_URL", '"https://etalonstandart.github.io/STM/"'
+    }
+
+    signingConfigs {
+        if (stmReleaseSigningAvailable) {
+            release {
+                storeFile file(stmReleaseStoreFile)
+                storePassword stmReleaseStorePassword
+                keyAlias stmReleaseKeyAlias
+                keyPassword stmReleaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+            if (stmReleaseSigningAvailable) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+}
+
+dependencies {
+    implementation "androidx.core:core:1.15.0"
+}
