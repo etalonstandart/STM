@@ -78,6 +78,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends ComponentActivity {
     private static final int REQUEST_CAMERA = 4101;
@@ -106,6 +108,7 @@ public class MainActivity extends ComponentActivity {
     private ImageAnalysis nativeImageAnalysis;
     private boolean nativeScanActive = false;
     private boolean nativeScanBusy = false;
+    private ExecutorService cameraExecutor;
     private Button nativeTorchButton;
 
     @Override
@@ -565,7 +568,8 @@ public class MainActivity extends ComponentActivity {
                 nativeImageAnalysis = new ImageAnalysis.Builder()
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build();
-                nativeImageAnalysis.setAnalyzer(ContextCompat.getMainExecutor(this), imageProxy -> analyzeNativeBarcode(imageProxy));
+                cameraExecutor = Executors.newSingleThreadExecutor();
+                nativeImageAnalysis.setAnalyzer(cameraExecutor, imageProxy -> analyzeNativeBarcode(imageProxy));
 
                 cameraProvider.unbindAll();
                 nativeCamera = cameraProvider.bindToLifecycle(
@@ -652,6 +656,7 @@ public class MainActivity extends ComponentActivity {
     private void releaseNativeScanner() {
         nativeScanActive = false;
         nativeScanBusy = false;
+        if (cameraExecutor != null) { cameraExecutor.shutdown(); cameraExecutor = null; }
         if (cameraProvider != null) {
             try { cameraProvider.unbindAll(); } catch (Exception ignored) { }
         }
