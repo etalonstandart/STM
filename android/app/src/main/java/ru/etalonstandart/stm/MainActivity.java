@@ -259,6 +259,9 @@ public class MainActivity extends Activity {
 
             File shareDir = new File(getCacheDir(), "stm-share");
             if (!shareDir.exists() && !shareDir.mkdirs()) throw new IllegalStateException("Не удалось создать временную папку");
+            // Keep the original ZIP filename; use a unique folder for each share operation.
+            File sessionDir = new File(shareDir, Long.toString(System.nanoTime()));
+            if (!sessionDir.mkdirs()) throw new IllegalStateException("Не удалось подготовить файлы к отправке");
 
             ArrayList<Uri> uris = new ArrayList<>();
             String commonMime = null;
@@ -270,10 +273,7 @@ public class MainActivity extends Activity {
                 byte[] bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
                 String safeName = name.replaceAll("[^A-Za-z0-9А-Яа-я._-]", "_");
                 if (safeName.trim().isEmpty()) safeName = "stm-file-" + (i + 1);
-                File target = new File(shareDir, safeName);
-                if (target.exists() && !target.delete()) {
-                    target = new File(shareDir, System.nanoTime() + "-" + safeName);
-                }
+                File target = new File(sessionDir, safeName);
                 try (FileOutputStream output = new FileOutputStream(target)) {
                     output.write(bytes);
                     output.flush();
