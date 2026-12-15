@@ -264,6 +264,7 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Initial permissions are intentionally requested only after the first page commit.
     private void loadMainPage(boolean bypassCache) {
         if (webView == null || isFinishing() || isDestroyed()) return;
         if (bypassCache) {
