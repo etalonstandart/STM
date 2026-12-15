@@ -42,6 +42,15 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Use original STM PWA launcher icon
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/res/drawable-nodpi
+          curl -fsSL "https://raw.githubusercontent.com/etalonstandart/STM/main/icon.png" \
+            -o android/app/src/main/res/drawable-nodpi/ic_launcher.png
+          file android/app/src/main/res/drawable-nodpi/ic_launcher.png
+
       - name: Build debug APK
         working-directory: android
         run: gradle --no-daemon assembleDebug
