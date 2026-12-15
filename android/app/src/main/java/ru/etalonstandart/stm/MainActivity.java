@@ -1,19 +1,6 @@
 package ru.etalonstandart.stm;
 
 import android.Manifest;
-import android.app.Dialog;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.RectF;
-import android.graphics.Color;
-import android.view.Gravity;
-import android.view.MotionEvent;
-import android.view.View;
-import android.view.Window;
-import android.view.WindowManager;
-import android.widget.Button;
-import android.widget.FrameLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
@@ -46,28 +33,10 @@ import android.net.http.SslError;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import androidx.webkit.WebViewAssetLoader;
 import android.widget.Toast;
 
-import androidx.activity.ComponentActivity;
-import androidx.camera.camera2.interop.Camera2Interop;
-import android.hardware.camera2.CaptureRequest;
-import androidx.camera.core.Camera;
-import androidx.camera.core.CameraSelector;
-import androidx.camera.core.ImageAnalysis;
-import androidx.camera.core.ImageProxy;
-import androidx.camera.core.Preview;
-import androidx.camera.core.FocusMeteringAction;
-import androidx.camera.core.MeteringPointFactory;
-import androidx.camera.lifecycle.ProcessCameraProvider;
-import androidx.camera.view.PreviewView;
 import androidx.core.content.ContextCompat;
-import androidx.lifecycle.LifecycleOwner;
-import com.google.common.util.concurrent.ListenableFuture;
-import com.google.mlkit.vision.barcode.BarcodeScanner;
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions;
-import com.google.mlkit.vision.barcode.BarcodeScanning;
-import com.google.mlkit.vision.barcode.common.Barcode;
-import com.google.mlkit.vision.common.InputImage;
 import androidx.core.content.FileProvider;
 
 import org.json.JSONArray;
@@ -80,10 +49,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
-public class MainActivity extends ComponentActivity {
+public class MainActivity extends android.app.Activity {
     private static final int REQUEST_CAMERA = 4101;
     private static final int REQUEST_LOCATION = 4102;
     private static final int REQUEST_FILE_CHOOSER = 4103;
@@ -92,6 +59,7 @@ public class MainActivity extends ComponentActivity {
     private static final long[] RETRY_DELAYS_MS = {1200L, 2500L, 5000L, 9000L};
 
     private WebView webView;
+    private WebViewAssetLoader webViewAssetLoader;
     private ValueCallback<Uri[]> filePathCallback;
     private Uri pendingCameraUri;
     private File pendingCameraFile;
@@ -103,15 +71,6 @@ public class MainActivity extends ComponentActivity {
     private int mainFrameRetryCount = 0;
     private boolean initialPermissionsRequested = false;
     private boolean pageCommitted = false;
-    private Dialog nativeScannerDialog;
-    private ProcessCameraProvider cameraProvider;
-    private Camera nativeCamera;
-    private BarcodeScanner nativeBarcodeScanner;
-    private ImageAnalysis nativeImageAnalysis;
-    private boolean nativeScanActive = false;
-    private boolean nativeScanBusy = false;
-    private ExecutorService cameraExecutor;
-    private Button nativeTorchButton;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -148,7 +107,21 @@ public class MainActivity extends ComponentActivity {
         cookies.setAcceptThirdPartyCookies(webView, true);
 
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
+        webViewAssetLoader = new WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+            .build();
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                android.webkit.WebResourceResponse response = webViewAssetLoader.shouldInterceptRequest(request.getUrl());
+                return response != null ? response : super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, String url) {
+                android.webkit.WebResourceResponse response = webViewAssetLoader.shouldInterceptRequest(Uri.parse(url));
+                return response != null ? response : super.shouldInterceptRequest(view, url);
+            }
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleNavigation(request.getUrl());
@@ -163,7 +136,6 @@ public class MainActivity extends ComponentActivity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 CookieManager.getInstance().flush();
-                installNativeScannerBridge();
             }
 
             @Override
@@ -308,40 +280,6 @@ public class MainActivity extends ComponentActivity {
         }
     }
 
-    // Route barcode scanning to CameraX + ML Kit on Android.
-    // The PWA's browser camera scanner remains untouched on iPhone.
-    private void installNativeScannerBridge() {
-        if (webView == null || isFinishing() || isDestroyed()) return;
-        String script =
-            "(function(){" +
-            "if(window.__stmNativeScannerBridgeInstalled)return;" +
-            "window.__stmNativeScannerBridgeInstalled=true;" +
-            "document.addEventListener('click',function(event){" +
-            "var button=event.target&&event.target.closest?event.target.closest('.scan-btn'):null;" +
-            "if(!button||button.disabled)return;" +
-            "var row=button.parentElement;" +
-            "var input=row?row.querySelector('input[type=text],input:not([type])'):null;" +
-            "if(!input)return;" +
-            "event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();" +
-            "window.__stmNativeScannerTarget=input;" +
-            "var hint=(input.getAttribute('placeholder')||'').toLowerCase();" +
-            "var mode=hint.indexOf('sim')>=0?'sim':'serial';" +
-            "if(window.AndroidBridge&&window.AndroidBridge.openNativeScanner){" +
-            "window.AndroidBridge.openNativeScanner(mode);" +
-            "}else{console.warn('STM native scanner bridge is unavailable');}" +
-            "},true);" +
-            "window.__stmNativeScannerResult=function(value){" +
-            "var input=window.__stmNativeScannerTarget;" +
-            "if(input){input.value=String(value==null?'':value).trim();" +
-            "input.dispatchEvent(new Event('input',{bubbles:true}));" +
-            "input.dispatchEvent(new Event('change',{bubbles:true}));}" +
-            "window.__stmNativeScannerTarget=null;" +
-            "};" +
-            "window.__stmNativeScannerCancelled=function(){window.__stmNativeScannerTarget=null;};" +
-            "})();";
-        webView.evaluateJavascript(script, null);
-    }
-
     // Initial permissions are intentionally requested only after the first page commit.
     private void loadMainPage(boolean bypassCache) {
         if (webView == null || isFinishing() || isDestroyed()) return;
@@ -350,7 +288,7 @@ public class MainActivity extends ComponentActivity {
         } else {
             webView.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
         }
-        webView.loadUrl(BuildConfig.STM_WEB_URL);
+        webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html");
     }
 
     private void scheduleMainPageRetry() {
@@ -375,7 +313,7 @@ public class MainActivity extends ComponentActivity {
         if (uri == null) return true;
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
-        if ("https".equals(scheme) && ("etalonstandart.github.io".equals(host))) return false;
+        if ("https".equals(scheme) && ("appassets.androidplatform.net".equals(host) || "etalonstandart.github.io".equals(host))) return false;
         if ("http".equals(scheme) || "https".equals(scheme) || "geo".equals(scheme)
                 || "tel".equals(scheme) || "mailto".equals(scheme)) {
             try {
@@ -471,262 +409,6 @@ public class MainActivity extends ComponentActivity {
             runOnUiThread(() -> shareFilesOnAndroid(json));
         }
 
-        @JavascriptInterface
-        public void openNativeScanner(String mode) {
-            runOnUiThread(() -> openNativeScannerOnUi(mode));
-        }
-    }
-
-    private void openNativeScannerOnUi(String mode) {
-        if (nativeScanActive) return;
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "Разрешите доступ к камере для сканирования", Toast.LENGTH_LONG).show();
-            if (webView != null) webView.evaluateJavascript("window.__stmNativeScannerCancelled&&window.__stmNativeScannerCancelled()", null);
-            return;
-        }
-        startNativeScanner(mode);
-    }
-
-    private void startNativeScanner(String mode) {
-        nativeScanActive = true;
-        nativeScanBusy = false;
-        nativeBarcodeScanner = BarcodeScanning.getClient(new BarcodeScannerOptions.Builder()
-            .setBarcodeFormats(
-                Barcode.FORMAT_QR_CODE, Barcode.FORMAT_DATA_MATRIX,
-                Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E,
-                Barcode.FORMAT_EAN_8, Barcode.FORMAT_EAN_13,
-                Barcode.FORMAT_CODE_39, Barcode.FORMAT_CODE_93,
-                Barcode.FORMAT_CODE_128, Barcode.FORMAT_ITF,
-                Barcode.FORMAT_PDF417
-            ).build());
-
-        FrameLayout root = new FrameLayout(this);
-        PreviewView previewView = new PreviewView(this);
-        previewView.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
-        previewView.setScaleType(PreviewView.ScaleType.FILL_CENTER);
-        root.addView(previewView, new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-
-        ScannerOverlayView overlay = new ScannerOverlayView(this, "sim".equals(mode));
-        root.addView(overlay, new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-
-        TextView close = new TextView(this);
-        close.setText("×");
-        close.setTextColor(Color.WHITE);
-        close.setTextSize(34);
-        close.setGravity(Gravity.CENTER);
-        close.setBackground(makeCircleBackground(0x66000000));
-        FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.END);
-        closeParams.setMargins(0, dp(22), dp(20), 0);
-        root.addView(close, closeParams);
-        close.setOnClickListener(v -> closeNativeScanner(true));
-
-        TextView instruction = new TextView(this);
-        instruction.setText("sim".equals(mode)
-            ? "Расположите штрихкод SIM-карты внутри прямоугольной рамки"
-            : "Расположите штрихкод номера счётчика внутри квадратной рамки");
-        instruction.setTextColor(Color.WHITE);
-        instruction.setTextSize(15);
-        instruction.setGravity(Gravity.CENTER);
-        instruction.setPadding(dp(20), dp(12), dp(20), dp(12));
-        instruction.setBackgroundColor(0x55000000);
-        FrameLayout.LayoutParams instructionParams = new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-        instructionParams.setMargins(dp(20), 0, dp(20), dp(92));
-        root.addView(instruction, instructionParams);
-
-        nativeTorchButton = new Button(this);
-        nativeTorchButton.setText("Фонарик");
-        nativeTorchButton.setTextSize(14);
-        nativeTorchButton.setAllCaps(false);
-        nativeTorchButton.setTextColor(Color.WHITE);
-        nativeTorchButton.setBackground(makeCircleBackground(0x88444444));
-        FrameLayout.LayoutParams torchParams = new FrameLayout.LayoutParams(dp(64), dp(64), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        torchParams.bottomMargin = dp(18);
-        root.addView(nativeTorchButton, torchParams);
-        nativeTorchButton.setOnClickListener(v -> toggleNativeTorch());
-
-        nativeScannerDialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
-        nativeScannerDialog.setContentView(root);
-        nativeScannerDialog.setCancelable(false);
-        nativeScannerDialog.setOnKeyListener((dialog, keyCode, event) -> {
-            if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.getAction() == android.view.KeyEvent.ACTION_UP) {
-                closeNativeScanner(true);
-                return true;
-            }
-            return false;
-        });
-        nativeScannerDialog.setOnDismissListener(dialog -> releaseNativeScanner());
-        nativeScannerDialog.show();
-        Window window = nativeScannerDialog.getWindow();
-        if (window != null) {
-            window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
-            window.setStatusBarColor(Color.BLACK);
-            window.setNavigationBarColor(Color.BLACK);
-        }
-
-        ListenableFuture<ProcessCameraProvider> cameraFuture = ProcessCameraProvider.getInstance(this);
-        cameraFuture.addListener(() -> {
-            if (!nativeScanActive || nativeScannerDialog == null || !nativeScannerDialog.isShowing()) return;
-            try {
-                cameraProvider = cameraFuture.get();
-                Preview.Builder previewBuilder = new Preview.Builder();
-                new Camera2Interop.Extender<>(previewBuilder).setCaptureRequestOption(
-                    CaptureRequest.CONTROL_AF_MODE,
-                    CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
-                );
-                Preview preview = previewBuilder.build();
-                preview.setSurfaceProvider(previewView.getSurfaceProvider());
-
-                nativeImageAnalysis = new ImageAnalysis.Builder()
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .build();
-                cameraExecutor = Executors.newSingleThreadExecutor();
-                nativeImageAnalysis.setAnalyzer(cameraExecutor, imageProxy -> analyzeNativeBarcode(imageProxy));
-
-                cameraProvider.unbindAll();
-                nativeCamera = cameraProvider.bindToLifecycle(
-                    (LifecycleOwner) this,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
-                    preview,
-                    nativeImageAnalysis
-                );
-
-                float maxZoom = nativeCamera.getCameraInfo().getZoomState().getValue() == null
-                    ? 1f : nativeCamera.getCameraInfo().getZoomState().getValue().getMaxZoomRatio();
-                if (maxZoom >= 2f) {
-                    nativeCamera.getCameraControl().setZoomRatio(2f);
-                } else {
-                    nativeCamera.getCameraControl().setZoomRatio(maxZoom);
-                    Toast.makeText(this, "Камера поддерживает увеличение только до " + maxZoom + "×", Toast.LENGTH_LONG).show();
-                }
-
-                previewView.setOnTouchListener((view, event) -> {
-                    if (event.getAction() == MotionEvent.ACTION_UP && nativeCamera != null) {
-                        MeteringPointFactory factory = previewView.getMeteringPointFactory();
-                        FocusMeteringAction action = new FocusMeteringAction.Builder(factory.createPoint(event.getX(), event.getY()))
-                            .setAutoCancelDuration(3, java.util.concurrent.TimeUnit.SECONDS)
-                            .build();
-                        nativeCamera.getCameraControl().startFocusAndMetering(action);
-                    }
-                    return true;
-                });
-            } catch (Exception error) {
-                Toast.makeText(this, "Не удалось запустить камеру сканера", Toast.LENGTH_LONG).show();
-                closeNativeScanner(true);
-            }
-        }, ContextCompat.getMainExecutor(this));
-    }
-
-    private void analyzeNativeBarcode(ImageProxy imageProxy) {
-        if (!nativeScanActive || nativeScanBusy || nativeBarcodeScanner == null) {
-            imageProxy.close();
-            return;
-        }
-        android.media.Image mediaImage = imageProxy.getImage();
-        if (mediaImage == null) {
-            imageProxy.close();
-            return;
-        }
-        nativeScanBusy = true;
-        InputImage inputImage = InputImage.fromMediaImage(mediaImage, imageProxy.getImageInfo().getRotationDegrees());
-        nativeBarcodeScanner.process(inputImage)
-            .addOnSuccessListener(barcodes -> {
-                if (!nativeScanActive || barcodes == null || barcodes.isEmpty()) return;
-                String value = barcodes.get(0).getRawValue();
-                if (value != null && !value.trim().isEmpty()) {
-                    runOnUiThread(() -> {
-                        if (webView != null) webView.evaluateJavascript(
-                            "window.__stmNativeScannerResult(" + JSONObject.quote(value.trim()) + ")", null);
-                        closeNativeScanner(false);
-                    });
-                }
-            })
-            .addOnFailureListener(error -> { })
-            .addOnCompleteListener(task -> {
-                nativeScanBusy = false;
-                imageProxy.close();
-            });
-    }
-
-    private void toggleNativeTorch() {
-        if (nativeCamera == null || nativeTorchButton == null) return;
-        boolean enable = nativeTorchButton.getTag() == null || !Boolean.TRUE.equals(nativeTorchButton.getTag());
-        nativeCamera.getCameraControl().enableTorch(enable);
-        nativeTorchButton.setTag(enable);
-        nativeTorchButton.setText(enable ? "Фонарик включён" : "Фонарик");
-        nativeTorchButton.setBackground(makeCircleBackground(enable ? 0xCCB7791F : 0x88444444));
-    }
-
-    private void closeNativeScanner(boolean cancelled) {
-        if (cancelled && webView != null) {
-            webView.evaluateJavascript("window.__stmNativeScannerCancelled&&window.__stmNativeScannerCancelled()", null);
-        }
-        if (nativeScannerDialog != null && nativeScannerDialog.isShowing()) nativeScannerDialog.dismiss();
-        else releaseNativeScanner();
-    }
-
-    private void releaseNativeScanner() {
-        nativeScanActive = false;
-        nativeScanBusy = false;
-        if (cameraExecutor != null) { cameraExecutor.shutdown(); cameraExecutor = null; }
-        if (cameraProvider != null) {
-            try { cameraProvider.unbindAll(); } catch (Exception ignored) { }
-        }
-        cameraProvider = null;
-        nativeCamera = null;
-        nativeImageAnalysis = null;
-        if (nativeBarcodeScanner != null) {
-            try { nativeBarcodeScanner.close(); } catch (Exception ignored) { }
-        }
-        nativeBarcodeScanner = null;
-        nativeTorchButton = null;
-        nativeScannerDialog = null;
-    }
-
-    private android.graphics.drawable.GradientDrawable makeCircleBackground(int color) {
-        android.graphics.drawable.GradientDrawable drawable = new android.graphics.drawable.GradientDrawable();
-        drawable.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        drawable.setColor(color);
-        drawable.setStroke(dp(1), 0x66FFFFFF);
-        return drawable;
-    }
-
-    private int dp(float value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
-    }
-
-    private static class ScannerOverlayView extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final boolean simMode;
-        private final float cornerSize;
-        ScannerOverlayView(MainActivity activity, boolean simMode) {
-            super(activity);
-            this.simMode = simMode;
-            this.cornerSize = activity.dp(34);
-            paint.setColor(Color.WHITE);
-            paint.setStrokeWidth(activity.dp(4));
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeCap(Paint.Cap.SQUARE);
-        }
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float width = getWidth(), height = getHeight();
-            float boxWidth = simMode ? width * 0.78f : Math.min(width * 0.72f, height * 0.42f);
-            float boxHeight = simMode ? boxWidth * 0.48f : boxWidth;
-            float left = (width - boxWidth) / 2f;
-            float top = (height - boxHeight) / 2f;
-            float corner = cornerSize;
-            canvas.drawLine(left, top, left + corner, top, paint);
-            canvas.drawLine(left, top, left, top + corner, paint);
-            canvas.drawLine(left + boxWidth - corner, top, left + boxWidth, top, paint);
-            canvas.drawLine(left + boxWidth, top, left + boxWidth, top + corner, paint);
-            canvas.drawLine(left, top + boxHeight - corner, left, top + boxHeight, paint);
-            canvas.drawLine(left, top + boxHeight, left + corner, top + boxHeight, paint);
-            canvas.drawLine(left + boxWidth - corner, top + boxHeight, left + boxWidth, top + boxHeight, paint);
-            canvas.drawLine(left + boxWidth, top + boxHeight - corner, left + boxWidth, top + boxHeight, paint);
-        }
     }
 
     private void shareFilesOnAndroid(String json) {
@@ -812,10 +494,6 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void handleBackAction() {
-        if (nativeScanActive) {
-            closeNativeScanner(true);
-            return;
-        }
         if (webView == null) {
             finish();
             return;
@@ -855,7 +533,6 @@ public class MainActivity extends ComponentActivity {
 
     @Override
     protected void onDestroy() {
-        if (nativeScanActive) closeNativeScanner(false);
         if (Build.VERSION.SDK_INT >= 33 && backInvokedCallback != null) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backInvokedCallback);
             backInvokedCallback = null;
