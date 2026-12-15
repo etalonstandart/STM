@@ -2966,7 +2966,7 @@
     // Request continuous autofocus where the Android camera exposes it.
     if (Array.isArray(capabilities.focusMode) && capabilities.focusMode.includes('continuous')) {
       try {
-        await html5QrCode.applyVideoConstraints({ advanced: [{ focusMode: 'continuous' }] });
+        await html5QrCode.applyVideoConstraints({ focusMode: 'continuous' });
       } catch (_) {}
     }
 
@@ -2977,7 +2977,7 @@
         Number.isFinite(zoom.min) && Number.isFinite(zoom.max) &&
         zoom.min <= 1.5 && zoom.max >= 1.5;
       if (supportsFixedZoom) {
-        await html5QrCode.applyVideoConstraints({ advanced: [{ zoom: 1.5 }] });
+        await html5QrCode.applyVideoConstraints({ zoom: 1.5 });
       } else {
         // Some Android WebView camera providers do not publish capabilities
         // until after the first frame; still request the fixed zoom directly.
