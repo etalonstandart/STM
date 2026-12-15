@@ -61,8 +61,7 @@ jobs:
           STM_RELEASE_KEY_PASSWORD: ${{ secrets.STM_RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]] && \
-             [[ -n "$STM_RELEASE_KEYSTORE_BASE64" ]] && \
+          if [[ -n "$STM_RELEASE_KEYSTORE_BASE64" ]] && \
              [[ -n "$STM_RELEASE_STORE_PASSWORD" ]] && \
              [[ -n "$STM_RELEASE_KEY_ALIAS" ]] && \
              [[ -n "$STM_RELEASE_KEY_PASSWORD" ]]; then
