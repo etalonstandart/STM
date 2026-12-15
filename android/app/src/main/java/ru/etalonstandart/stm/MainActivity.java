@@ -693,9 +693,11 @@ public class MainActivity extends ComponentActivity {
     private static class ScannerOverlayView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final boolean simMode;
+        private final float cornerSize;
         ScannerOverlayView(MainActivity activity, boolean simMode) {
             super(activity);
             this.simMode = simMode;
+            this.cornerSize = activity.dp(34);
             paint.setColor(Color.WHITE);
             paint.setStrokeWidth(activity.dp(4));
             paint.setStyle(Paint.Style.STROKE);
@@ -708,7 +710,7 @@ public class MainActivity extends ComponentActivity {
             float boxHeight = simMode ? boxWidth * 0.48f : boxWidth;
             float left = (width - boxWidth) / 2f;
             float top = (height - boxHeight) / 2f;
-            float corner = dp(34);
+            float corner = cornerSize;
             canvas.drawLine(left, top, left + corner, top, paint);
             canvas.drawLine(left, top, left, top + corner, paint);
             canvas.drawLine(left + boxWidth - corner, top, left + boxWidth, top, paint);
