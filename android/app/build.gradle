@@ -7,11 +7,11 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId "ru.etalonstandart.stm"
+        applicationId "ru.etalonstandart.stm.v2"
         minSdk 24
         targetSdk 35
-        versionCode 2
-        versionName "1.1.0"
+        versionCode 1
+        versionName "1.0.0"
         buildConfigField "String", "STM_WEB_URL", '"https://etalonstandart.github.io/STM/"'
     }
 
