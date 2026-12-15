@@ -1,7 +1,7 @@
 'use strict';
 
 const CACHE_PREFIX='stm-multi-pwa-';
-const CACHE_NAME=CACHE_PREFIX+'v13-fixed-zoom-system-photo-picker-20261215';
+const CACHE_NAME=CACHE_PREFIX+'v14-scanner-flashlight-ui-20261215';
 const APP_SHELL=[
   './','./index.html','./manifest.json','./icon.png','./icon-180.png','./html5-qrcode.min.js',
   './population/index.html','./commerce/index.html'
