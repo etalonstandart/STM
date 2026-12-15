@@ -210,6 +210,16 @@
         return document.getElementById(MODES[mode].frameId);
       }
 
+      // Native Android system-back gesture is routed to the currently visible module.
+      window.stmHandleAndroidBack = function() {
+        const frame = frameFor(activeMode);
+        if (frame && frame.contentWindow &&
+            typeof frame.contentWindow.stmHandleAndroidBack === 'function') {
+          return frame.contentWindow.stmHandleAndroidBack() === true;
+        }
+        return false;
+      };
+
       function showNotice(message, duration) {
         statusNotice.textContent = message;
         statusNotice.hidden = false;
