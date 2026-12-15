@@ -49,6 +49,8 @@ import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 import androidx.activity.ComponentActivity;
+import androidx.camera.camera2.interop.Camera2Interop;
+import android.hardware.camera2.CaptureRequest;
 import androidx.camera.core.Camera;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.ImageAnalysis;
@@ -569,7 +571,12 @@ public class MainActivity extends ComponentActivity {
             if (!nativeScanActive || nativeScannerDialog == null || !nativeScannerDialog.isShowing()) return;
             try {
                 cameraProvider = cameraFuture.get();
-                Preview preview = new Preview.Builder().build();
+                Preview.Builder previewBuilder = new Preview.Builder();
+                new Camera2Interop.Extender<>(previewBuilder).setCaptureRequestOption(
+                    CaptureRequest.CONTROL_AF_MODE,
+                    CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+                );
+                Preview preview = previewBuilder.build();
                 preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
                 nativeImageAnalysis = new ImageAnalysis.Builder()
