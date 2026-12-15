@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -41,11 +42,13 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends Activity {
     private static final int REQUEST_CAMERA = 4101;
     private static final int REQUEST_LOCATION = 4102;
     private static final int REQUEST_FILE_CHOOSER = 4103;
+    private static final int REQUEST_INITIAL_PERMISSIONS = 4104;
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
@@ -137,17 +140,34 @@ public class MainActivity extends Activity {
                         pendingCameraFile
                     );
 
-                    Intent mediaIntent = new Intent(Intent.ACTION_GET_CONTENT);
-                    mediaIntent.addCategory(Intent.CATEGORY_OPENABLE);
-                    mediaIntent.setType("image/*");
-                    mediaIntent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,
-                        params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                    boolean allowMultiple = params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
+                    Intent mediaIntent;
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        // Android Photo Picker opens the native media library instead of the generic Files app.
+                        mediaIntent = new Intent(MediaStore.ACTION_PICK_IMAGES);
+                        if (allowMultiple) {
+                            mediaIntent.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 20);
+                        }
+                    } else {
+                        mediaIntent = new Intent(Intent.ACTION_GET_CONTENT);
+                        mediaIntent.addCategory(Intent.CATEGORY_OPENABLE);
+                        mediaIntent.setType("image/*");
+                        mediaIntent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultiple);
+                    }
                     mediaIntent.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
 
                     Intent cameraIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
                     cameraIntent.putExtra(MediaStore.EXTRA_OUTPUT, pendingCameraUri);
                     cameraIntent.setClipData(ClipData.newUri(getContentResolver(), "Camera photo", pendingCameraUri));
                     cameraIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+
+                    // Explicitly grant the camera app permission to write the captured image.
+                    List<ResolveInfo> cameraHandlers = getPackageManager().queryIntentActivities(
+                        cameraIntent, PackageManager.MATCH_DEFAULT_ONLY);
+                    for (ResolveInfo handler : cameraHandlers) {
+                        grantUriPermission(handler.activityInfo.packageName, pendingCameraUri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    }
 
                     Intent chooser = Intent.createChooser(mediaIntent, "Выберите источник фотографии");
                     chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{cameraIntent});
@@ -188,6 +208,7 @@ public class MainActivity extends Activity {
         });
 
         webView.loadUrl(BuildConfig.STM_WEB_URL);
+        requestInitialPermissions();
 
         if (Build.VERSION.SDK_INT >= 33) {
             backInvokedCallback = this::handleBackAction;
@@ -213,6 +234,29 @@ public class MainActivity extends Activity {
             return true;
         }
         return true;
+    }
+
+    private void requestInitialPermissions() {
+        android.content.SharedPreferences prefs = getSharedPreferences("stm_permissions", MODE_PRIVATE);
+        if (prefs.getBoolean("first_request_done", false)) return;
+
+        boolean cameraGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+            == PackageManager.PERMISSION_GRANTED;
+        boolean fineGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+            == PackageManager.PERMISSION_GRANTED;
+        boolean coarseGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+            == PackageManager.PERMISSION_GRANTED;
+
+        if (cameraGranted && (fineGranted || coarseGranted)) {
+            prefs.edit().putBoolean("first_request_done", true).apply();
+            return;
+        }
+
+        requestPermissions(new String[]{
+            Manifest.permission.CAMERA,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        }, REQUEST_INITIAL_PERMISSIONS);
     }
 
     private void handleWebPermissionRequest(PermissionRequest request) {
@@ -248,7 +292,10 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
-        if (requestCode == REQUEST_CAMERA && pendingWebPermission != null) {
+        if (requestCode == REQUEST_INITIAL_PERMISSIONS) {
+            getSharedPreferences("stm_permissions", MODE_PRIVATE)
+                .edit().putBoolean("first_request_done", true).apply();
+        } else if (requestCode == REQUEST_CAMERA && pendingWebPermission != null) {
             if (granted) pendingWebPermission.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
             else pendingWebPermission.deny();
             pendingWebPermission = null;
