@@ -6,6 +6,13 @@ on:
     branches: [android-app-independent]
     paths:
       - "android/**"
+      - "population/**"
+      - "commerce/**"
+      - "index.html"
+      - "html5-qrcode.min.js"
+      - "manifest.json"
+      - "icon.png"
+      - "icon-180.png"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
@@ -19,6 +26,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Bundle branch-local browser app into Android assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/assets/www/population android/app/src/main/assets/www/commerce
+          cp index.html manifest.json html5-qrcode.min.js icon.png icon-180.png android/app/src/main/assets/www/
+          cp population/index.html android/app/src/main/assets/www/population/index.html
+          cp commerce/index.html android/app/src/main/assets/www/commerce/index.html
 
       - name: Set up Java
         uses: actions/setup-java@v4
