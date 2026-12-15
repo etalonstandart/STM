@@ -84,6 +84,11 @@
     #scannerModalClose { position: absolute; top: max(20px, env(safe-area-inset-top)); right: 20px; width: 40px; height: 40px; background: rgba(255,255,255,0.2); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px; z-index: 2010; cursor: pointer; }
     #reader { width: 100%; max-width: 500px; background: #000; border-radius: 12px; overflow: hidden; }
     .scanner-tip { color: white; margin-top: 20px; font-size: 0.95rem; text-align: center; padding: 0 20px; line-height: 1.4; }
+    .scanner-torch-btn { display:flex; align-items:center; justify-content:center; width:58px; height:58px; min-height:58px; margin:18px auto 0; padding:0; border:2px solid rgba(255,255,255,.82); border-radius:50%; background:#f8fafc; color:#f2bd19; font-size:1.75rem; line-height:1; box-shadow:0 0 0 0 rgba(250,204,21,0); transition:box-shadow .25s ease,background .25s ease,transform .2s ease; }
+    .scanner-torch-btn:active { transform:scale(.96); }
+    .scanner-torch-btn[hidden] { display:none !important; }
+    .scanner-torch-btn.is-on { background:#fff8cc; box-shadow:0 0 12px 4px rgba(250,204,21,.58),0 0 30px 12px rgba(250,204,21,.3); }
+    .scanner-torch-btn:disabled { opacity:.4; }
 
     .hidden { display: none !important; }
     .geo-status-badge { display: inline-block; padding: 2px 6px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; margin-top: 4px; }
@@ -610,6 +615,7 @@
   <div id="scannerModalClose">&times;</div>
   <div id="reader"></div>
   <div class="scanner-tip">Расположите штрихкод серийного номера счётчика внутри прямоугольной рамки.<br>Сканируется только область внутри рамки.</div>
+  <button id="scannerTorchBtn" class="scanner-torch-btn" type="button" aria-label="Включить фонарик" aria-pressed="false" title="Фонарик" hidden>⚡</button>
 </div>
 
 <div id="signatureModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 3000; justify-content: center; align-items: center; padding: 16px; flex-direction: column;">
@@ -2777,14 +2783,95 @@
 
   let html5QrCode = null;
   let scannerBusy = false;
+  let scannerVideoTrack = null;
+  let scannerZoomMax = 1;
+  let scannerTorchAvailable = false;
+  let scannerTorchOn = false;
+
+  function updateScannerTorchButton() {
+    const button = document.getElementById('scannerTorchBtn');
+    if (!button) return;
+    button.hidden = !scannerTorchAvailable;
+    button.disabled = !scannerTorchAvailable;
+    button.classList.toggle('is-on', scannerTorchOn);
+    button.setAttribute('aria-pressed', scannerTorchOn ? 'true' : 'false');
+    button.setAttribute('aria-label', scannerTorchOn ? 'Выключить фонарик' : 'Включить фонарик');
+  }
+
+  async function applyScannerCameraEnhancements() {
+    scannerVideoTrack = null;
+    scannerZoomMax = 1;
+    scannerTorchAvailable = false;
+    scannerTorchOn = false;
+    updateScannerTorchButton();
+    try {
+      const videoElement = document.querySelector('#reader video');
+      const stream = videoElement && videoElement.srcObject;
+      if (!stream || !stream.getVideoTracks) return;
+      const tracks = stream.getVideoTracks();
+      if (!tracks || !tracks.length) return;
+      const track = tracks[0];
+      scannerVideoTrack = track;
+      const capabilities = typeof track.getCapabilities === 'function' ? track.getCapabilities() : {};
+      const advanced = [];
+
+      // Ask for continuous autofocus where the camera exposes this control.
+      if (capabilities.focusMode) {
+        const modes = Array.isArray(capabilities.focusMode) ? capabilities.focusMode : [capabilities.focusMode];
+        if (modes.includes('continuous')) advanced.push({ focusMode: 'continuous' });
+        else if (modes.includes('macro')) advanced.push({ focusMode: 'macro' });
+      }
+
+      // A 2x optical/digital camera zoom is applied only when supported.
+      if (capabilities.zoom && typeof capabilities.zoom.max === 'number') {
+        scannerZoomMax = capabilities.zoom.max;
+        const minZoom = typeof capabilities.zoom.min === 'number' ? capabilities.zoom.min : 1;
+        const targetZoom = Math.min(2, scannerZoomMax);
+        if (targetZoom > minZoom) advanced.push({ zoom: targetZoom });
+      }
+
+      scannerTorchAvailable = Boolean(capabilities.torch);
+      if (advanced.length && typeof track.applyConstraints === 'function') {
+        try { await track.applyConstraints({ advanced }); } catch (constraintError) { /* Camera controls vary by device. */ }
+      }
+      updateScannerTorchButton();
+    } catch (cameraControlError) {
+      // The scanner remains usable even when the browser hides camera capabilities.
+      updateScannerTorchButton();
+    }
+  }
+
+  async function toggleScannerTorch() {
+    if (!scannerVideoTrack || !scannerTorchAvailable) return;
+    const nextState = !scannerTorchOn;
+    try {
+      await scannerVideoTrack.applyConstraints({ advanced: [{ torch: nextState }] });
+      scannerTorchOn = nextState;
+      updateScannerTorchButton();
+    } catch (error) {
+      scannerTorchAvailable = false;
+      scannerTorchOn = false;
+      updateScannerTorchButton();
+      showToast('Фонарик не поддерживается этой камерой.');
+    }
+  }
+  document.getElementById('scannerTorchBtn').addEventListener('click', toggleScannerTorch);
 
   async function stopWebScanner() {
     const modal = document.getElementById('scannerModal');
     try {
+      if (scannerVideoTrack && scannerTorchOn && typeof scannerVideoTrack.applyConstraints === 'function') {
+        try { await scannerVideoTrack.applyConstraints({ advanced: [{ torch: false }] }); } catch (err) {}
+      }
       if (html5QrCode && html5QrCode.isScanning) await html5QrCode.stop();
       if (html5QrCode) await html5QrCode.clear();
     } catch (err) {}
     html5QrCode = null;
+    scannerVideoTrack = null;
+    scannerZoomMax = 1;
+    scannerTorchAvailable = false;
+    scannerTorchOn = false;
+    updateScannerTorchButton();
     scannerBusy = false;
     modal.style.display = 'none';
   }
@@ -2827,6 +2914,9 @@
         scannerBusy = false;
         stopWebScanner().then(() => onSuccess(decodedText));
       }, () => {});
+      // html5-qrcode creates its video element after camera startup.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await applyScannerCameraEnhancements();
     } catch (err) {
       await stopWebScanner();
       showToast('Не удалось открыть камеру для сканирования.');
