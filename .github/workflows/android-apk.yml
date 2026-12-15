@@ -1,4 +1,5 @@
 name: Build STM Android APK
+# This workflow belongs exclusively to android-app-independent.
 
 on:
   push:
