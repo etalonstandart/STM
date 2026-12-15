@@ -14,13 +14,12 @@ android {
     compileSdk 35
 
     defaultConfig {
-        // Keep the installed v3 package compatible until the owner deliberately migrates.
-        // Set to ru.etalonstandart.stm only together with a planned one-time reinstall.
-        applicationId "ru.etalonstandart.stm.v3"
+        // Stable application identity for all future STM Android updates.
+        applicationId "ru.etalonstandart.stm"
         minSdk 24
         targetSdk 35
-        versionCode 3
-        versionName "1.0.2"
+        versionCode 4
+        versionName "1.0.3"
         buildConfigField "String", "STM_WEB_URL", '"https://etalonstandart.github.io/STM/"'
     }
 
