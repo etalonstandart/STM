@@ -2957,25 +2957,41 @@
       flashButton.setAttribute('aria-label', 'Включить фонарик');
     }
     if (!html5QrCode) return;
+
+    let capabilities = {};
     try {
-      const capabilities = html5QrCode.getRunningTrackCapabilities() || {};
-      const settings = html5QrCode.getRunningTrackSettings() || {};
-      const constraints = {};
-      if (Array.isArray(capabilities.focusMode) && capabilities.focusMode.includes('continuous')) {
-        constraints.focusMode = 'continuous';
+      capabilities = html5QrCode.getRunningTrackCapabilities() || {};
+    } catch (_) {}
+
+    // Request continuous autofocus where the Android camera exposes it.
+    if (Array.isArray(capabilities.focusMode) && capabilities.focusMode.includes('continuous')) {
+      try {
+        await html5QrCode.applyVideoConstraints({ advanced: [{ focusMode: 'continuous' }] });
+      } catch (_) {}
+    }
+
+    // Use a fixed 1.5x camera zoom, not a multiplier of the previous zoom value.
+    try {
+      const zoom = capabilities.zoom;
+      const supportsFixedZoom = zoom &&
+        Number.isFinite(zoom.min) && Number.isFinite(zoom.max) &&
+        zoom.min <= 1.5 && zoom.max >= 1.5;
+      if (supportsFixedZoom) {
+        await html5QrCode.applyVideoConstraints({ advanced: [{ zoom: 1.5 }] });
+      } else {
+        // Some Android WebView camera providers do not publish capabilities
+        // until after the first frame; still request the fixed zoom directly.
+        await html5QrCode.applyVideoConstraints({ advanced: [{ zoom: 1.5 }] });
       }
-      if (capabilities.zoom && Number.isFinite(capabilities.zoom.max) && capabilities.zoom.max > (capabilities.zoom.min || 1)) {
-        const currentZoom = Number(settings.zoom) || Number(capabilities.zoom.min) || 1;
-        constraints.zoom = Math.min(capabilities.zoom.max, Math.max(capabilities.zoom.min || 1, currentZoom * 1.5));
-      }
-      if (Object.keys(constraints).length) await html5QrCode.applyVideoConstraints(constraints);
-      if (capabilities.torch && flashButton) {
-        flashButton.style.display = 'flex';
-        flashButton.style.alignItems = 'center';
-        flashButton.style.justifyContent = 'center';
-      }
-    } catch (error) {
-      // Continue scanning if the camera provider does not expose focus or zoom controls.
+    } catch (_) {
+      // The browser cannot force optical/digital camera zoom if the device driver
+      // does not expose the zoom constraint.
+    }
+
+    if (capabilities.torch && flashButton) {
+      flashButton.style.display = 'flex';
+      flashButton.style.alignItems = 'center';
+      flashButton.style.justifyContent = 'center';
     }
   }
 
@@ -3022,12 +3038,14 @@
       html5QrCode = new Html5Qrcode('reader');
       await html5QrCode.start({ facingMode: 'environment' }, {
         fps: 15,
-        // A wide scan window helps read long, small barcodes at normal phone distance.
-        qrbox: (viewfinderWidth, viewfinderHeight) => {
-          const width = Math.max(120, Math.floor(Math.min(viewfinderWidth * (isSimScanner ? 0.90 : 0.92), 560)));
-          const height = Math.max(70, Math.floor(Math.min(viewfinderHeight * (isSimScanner ? 0.38 : 0.34), width * (isSimScanner ? 0.58 : 0.42))));
-          return { width, height };
-        },
+        // SIM-card code uses a wide frame; meter serial number stays square.
+        qrbox: isSimScanner
+          ? (viewfinderWidth, viewfinderHeight) => {
+              const width = Math.max(120, Math.floor(Math.min(viewfinderWidth * 0.90, 560)));
+              const height = Math.max(70, Math.floor(Math.min(viewfinderHeight * 0.38, width * 0.58)));
+              return { width, height };
+            }
+          : { width: 250, height: 250 },
         formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE, Html5QrcodeSupportedFormats.DATA_MATRIX,
           Html5QrcodeSupportedFormats.UPC_A, Html5QrcodeSupportedFormats.UPC_E,
           Html5QrcodeSupportedFormats.EAN_8, Html5QrcodeSupportedFormats.EAN_13,
