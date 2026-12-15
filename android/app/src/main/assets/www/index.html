@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#d78c97">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Фотоотчёты">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
+  <link rel="icon" type="image/png" href="./icon.png">
+  <title>Фотоотчёты — Население и Коммерция</title>
+  <style>
+    :root { color-scheme:light; --page-bg:#fff4f6; }
+    * { box-sizing:border-box; }
+    html,body { width:100%;height:100%;margin:0;overflow:hidden;background:var(--page-bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent; }
+    body { height:100vh;height:100dvh;display:flex;flex-direction:column; }
+    #moduleStage { position:relative;flex:1 1 auto;min-height:0;width:100%;overflow:hidden;background:var(--page-bg); }
+    .module-frame { position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:var(--page-bg); }
+    .module-frame[hidden] { display:none; }
+    #statusNotice { position:fixed;z-index:50;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,calc(100vw - 28px));border-radius:12px;background:#253247;color:#fff;font-size:13px;line-height:1.4;padding:10px 13px;box-shadow:0 6px 24px rgba(15,23,42,.22);text-align:center; }
+    #statusNotice[hidden] { display:none; }
+    #updateNotice { position:fixed;z-index:60;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(500px,calc(100vw - 24px));border:1px solid #cbd5e1;border-radius:14px;background:#fff;color:#334155;box-shadow:0 6px 24px rgba(15,23,42,.15);padding:12px;font-size:13px;line-height:1.4; }
+    #updateNotice[hidden] { display:none; }
+    #loginScreen { position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--page-bg); }
+    #loginScreen[hidden] { display:none; }
+    .loginCard { width:min(390px,100%);padding:26px;border:1px solid #e2e8f0;border-radius:20px;background:#fff;box-shadow:0 12px 40px rgba(15,23,42,.12);text-align:center; }
+    .loginCard h1 { margin:12px 0 6px;font-size:23px;color:#1e293b; }
+    .loginCard p { margin:0 0 20px;color:#64748b;font-size:14px;line-height:1.45; }
+    .loginCard input { width:100%;height:48px;padding:0 14px;border:1px solid #cbd5e1;border-radius:11px;font:inherit;font-size:17px;color:#0f172a;background:#fff; }
+    .loginCard button { width:100%;height:48px;margin-top:12px;border:0;border-radius:11px;background:#334155;color:#fff;font:inherit;font-weight:650; }
+    .loginCard button:disabled { opacity:.55; }
+    #loginError { min-height:20px;margin-top:12px;color:#b91c1c;font-size:13px; }
+    #moduleStage[hidden] { display:none; }
+    .updateActions { display:flex;justify-content:flex-end;gap:8px;margin-top:9px; }
+    .updateActions button { border:1px solid #cbd5e1;border-radius:9px;padding:7px 11px;background:#f8fafc;color:#334155;font:inherit;font-weight:600; }
+    .updateActions button.primary { background:#334155;color:#fff;border-color:#334155; }
+  </style>
+</head>
+<body>
+  <section id="loginScreen" aria-label="Вход в приложение" hidden>
+    <form id="loginForm" class="loginCard">
+      <div aria-hidden="true" style="font-size:34px;">🔐</div>
+      <h1>Корпоративный доступ</h1>
+      <p>Введите общий пароль сотрудников, чтобы открыть фотоотчёты.</p>
+      <input id="loginPassword" type="password" inputmode="numeric" autocomplete="current-password"
+        placeholder="Пароль доступа" required aria-label="Пароль доступа">
+      <button id="loginSubmit" type="submit">Войти</button>
+      <div id="loginError" role="alert" aria-live="polite"></div>
+    </form>
+  </section>
+
+  <main id="moduleStage" aria-label="Рабочее приложение" hidden>
+    <iframe id="populationFrame" class="module-frame" title="Население" hidden
+      allow="camera; geolocation; web-share; clipboard-read; clipboard-write"
+      referrerpolicy="same-origin"></iframe>
+    <iframe id="commerceFrame" class="module-frame" title="Коммерция" hidden
+      allow="camera; geolocation; web-share; clipboard-read; clipboard-write"
+      referrerpolicy="same-origin"></iframe>
+  </main>
+
+  <div id="statusNotice" role="status" aria-live="polite" hidden></div>
+
+  <section id="updateNotice" aria-live="polite" hidden>
+    <strong>Доступно обновление приложения</strong>
+    <div>Чтобы не прерывать текущий фотоотчёт, обновление можно установить после сохранения данных.</div>
+    <div class="updateActions">
+      <button id="updateLater" type="button">Позже</button>
+      <button id="applyUpdate" type="button" class="primary">Сохранить и обновить</button>
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const MODES = {
+        population: { label:'Население', frameId:'populationFrame', path:'population/index.html' },
+        commerce: { label:'Коммерция', frameId:'commerceFrame', path:'commerce/index.html' }
+      };
+
+      const statusNotice = document.getElementById('statusNotice');
+      const updateNotice = document.getElementById('updateNotice');
+      const updateLater = document.getElementById('updateLater');
+      const applyUpdate = document.getElementById('applyUpdate');
+      const appBase = new URL('./', window.location.href);
+      const FIREBASE_CONFIG = {
+  "apiKey": "AIzaSyBWAkS2J78l6H9kZLTtM0hrRU9X1jXtj98",
+  "authDomain": "stm-pwa.firebaseapp.com",
+  "databaseURL": "https://stm-pwa-default-rtdb.europe-west1.firebasedatabase.app",
+  "projectId": "stm-pwa",
+  "storageBucket": "stm-pwa.firebasestorage.app",
+  "messagingSenderId": "93268837917",
+  "appId": "1:93268837917:web:facce16b5ca279097568f4"
+};
+      const FIRM_AUTH_EMAIL = "a.murdalov@internet.ru";
+      const FIRM_AUTH_UID = "rRgMdOWEmfPykCRTQWzohcRn3oF2";
+      const loginScreen = document.getElementById('loginScreen');
+      const loginForm = document.getElementById('loginForm');
+      const loginPassword = document.getElementById('loginPassword');
+      const loginSubmit = document.getElementById('loginSubmit');
+      const loginError = document.getElementById('loginError');
+      const moduleStage = document.getElementById('moduleStage');
+      let firebaseAuth = null;
+      let wasAuthenticated = false;
+
+      let activeMode = 'population';
+      let requestSequence = 0;
+      let noticeTimer = null;
+      let isSwitching = false;
+
+      function loadFirebaseScript(src) {
+        return new Promise((resolve, reject) => {
+          const existing = Array.from(document.scripts).find(script => script.src === src);
+          if (existing && existing.dataset.loadState === 'loaded') { resolve(); return; }
+          const script = existing || document.createElement('script');
+          script.src = src;
+          script.async = true;
+          script.onload = () => { script.dataset.loadState = 'loaded'; resolve(); };
+          script.onerror = () => { script.remove(); reject(new Error('Не удалось загрузить Firebase SDK')); };
+          if (!existing) document.head.appendChild(script);
+        });
+      }
+
+      async function setupFirebaseAuth() {
+        const baseUrl = 'https://www.gstatic.com/firebasejs/13.4.0/';
+        await loadFirebaseScript(baseUrl + 'firebase-app-compat.js');
+        if (typeof firebase === 'undefined' || !firebase.apps) {
+          throw new Error('Firebase App SDK недоступен');
+        }
+        await loadFirebaseScript(baseUrl + 'firebase-auth-compat.js');
+        if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+        firebaseAuth = firebase.auth();
+        await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+
+        firebaseAuth.onAuthStateChanged(async user => {
+          if (user && user.uid === FIRM_AUTH_UID) {
+            wasAuthenticated = true;
+            loginScreen.hidden = true;
+            moduleStage.hidden = false;
+            loginError.textContent = '';
+            loadFrame(activeMode);
+            return;
+          }
+
+          if (user && user.uid !== FIRM_AUTH_UID) {
+            await firebaseAuth.signOut().catch(() => {});
+          }
+          if (wasAuthenticated) {
+            try { await requestSaveBeforeSwitch(frameFor(activeMode)); } catch (_) {}
+            document.querySelectorAll('.module-frame').forEach(frame => {
+              frame.hidden = true;
+              frame.removeAttribute('src');
+              frame.dataset.loaded = '';
+              frame.dataset.ready = '';
+            });
+          }
+          wasAuthenticated = false;
+          moduleStage.hidden = true;
+          loginScreen.hidden = false;
+        });
+      }
+
+      loginForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!firebaseAuth) {
+          loginError.textContent = 'Сервис входа ещё не готов. Обновите страницу.';
+          return;
+        }
+        const password = loginPassword.value;
+        if (!password) return;
+        loginSubmit.disabled = true;
+        loginSubmit.textContent = 'Проверка…';
+        loginError.textContent = '';
+        try {
+          const credential = await firebaseAuth.signInWithEmailAndPassword(FIRM_AUTH_EMAIL, password);
+          if (!credential.user || credential.user.uid !== FIRM_AUTH_UID) {
+            await firebaseAuth.signOut();
+            throw new Error('Доступ запрещён');
+          }
+          loginPassword.value = '';
+        } catch (error) {
+          loginError.textContent = 'Неверный пароль или доступ не разрешён.';
+          loginPassword.select();
+        } finally {
+          loginSubmit.disabled = false;
+          loginSubmit.textContent = 'Войти';
+        }
+      });
+
+      function safeGet(key) {
+        try { return window.localStorage.getItem(key); } catch (_) { return null; }
+      }
+
+      function safeSet(key, value) {
+        try { window.localStorage.setItem(key, value); } catch (_) {}
+      }
+
+      function applyModeAppearance(mode) {
+        const isCommerce = mode === 'commerce';
+        const background = isCommerce ? '#f1f7ff' : '#fff4f6';
+        const themeColor = isCommerce ? '#91b4dd' : '#d78c97';
+        document.documentElement.style.setProperty('--page-bg', background);
+        const themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) themeMeta.setAttribute('content', themeColor);
+      }
+
+      function frameFor(mode) {
+        return document.getElementById(MODES[mode].frameId);
+      }
+
+      // Native Android system-back gesture is routed to the currently visible module.
+      window.stmHandleAndroidBack = function() {
+        const frame = frameFor(activeMode);
+        if (frame && frame.contentWindow &&
+            typeof frame.contentWindow.stmHandleAndroidBack === 'function') {
+          return frame.contentWindow.stmHandleAndroidBack() === true;
+        }
+        return false;
+      };
+
+      function showNotice(message, duration) {
+        statusNotice.textContent = message;
+        statusNotice.hidden = false;
+        if (noticeTimer) clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => { statusNotice.hidden = true; }, duration || 3000);
+      }
+
+      function loadFrame(mode) {
+        const frame = frameFor(mode);
+        if (!frame.getAttribute('src')) {
+          frame.src = new URL(MODES[mode].path, appBase).href;
+        }
+        frame.hidden = false;
+        return frame;
+      }
+
+      function requestSaveBeforeSwitch(frame) {
+        if (!frame || !frame.dataset.loaded || !frame.contentWindow) {
+          return Promise.resolve(true);
+        }
+
+        const requestId = 'stm-switch-' + Date.now() + '-' + (++requestSequence);
+        return new Promise(resolve => {
+          let settled = false;
+          const finish = result => {
+            if (settled) return;
+            settled = true;
+            window.removeEventListener('message', onMessage);
+            clearTimeout(timeout);
+            resolve(result);
+          };
+          const onMessage = event => {
+            if (event.origin !== window.location.origin || event.source !== frame.contentWindow) return;
+            const data = event.data;
+            if (!data || data.type !== 'STM_SWITCH_SAVE_RESULT' || data.requestId !== requestId) return;
+            finish(data.saved === true);
+          };
+          const timeout = setTimeout(() => finish(false), 8000);
+          window.addEventListener('message', onMessage);
+          frame.contentWindow.postMessage({ type:'STM_SAVE_BEFORE_SWITCH', requestId }, window.location.origin);
+        });
+      }
+
+      async function changeMode(nextMode) {
+        if (!MODES[nextMode] || nextMode === activeMode || isSwitching) return;
+
+        isSwitching = true;
+        const currentFrame = frameFor(activeMode);
+
+        if (currentFrame && currentFrame.getAttribute('src')) {
+          showNotice('Сохраняем текущую форму перед переключением…', 8500);
+          const saved = await requestSaveBeforeSwitch(currentFrame);
+          if (!saved) {
+            isSwitching = false;
+            showNotice('Не удалось подтвердить сохранение. Переключение отменено — форма осталась открытой.', 6500);
+            return;
+          }
+        }
+
+        if (currentFrame) currentFrame.hidden = true;
+        const targetFrame = loadFrame(nextMode);
+        activeMode = nextMode;
+        applyModeAppearance(activeMode);
+        safeSet('stm-selected-mode', activeMode);
+        isSwitching = false;
+        showNotice('Открыт режим «' + MODES[activeMode].label + '». Предыдущая форма сохранена.', 2600);
+      }
+
+      document.querySelectorAll('.module-frame').forEach(frame => {
+        frame.addEventListener('load', () => { frame.dataset.loaded = 'true'; });
+      });
+
+      window.addEventListener('message', event => {
+        if (event.origin !== window.location.origin) return;
+        const data = event.data;
+        if (!data || typeof data !== 'object') return;
+
+        if (data.type === 'STM_MODULE_READY') {
+          const readyFrame = frameFor(data.mode);
+          if (readyFrame && event.source === readyFrame.contentWindow) {
+            readyFrame.dataset.ready = 'true';
+          }
+          return;
+        }
+
+        if (data.type === 'STM_REQUEST_MODE_SWITCH') {
+          const sourceMode = Object.keys(MODES).find(mode => frameFor(mode).contentWindow === event.source);
+          if (!sourceMode || sourceMode !== activeMode) return;
+          changeMode(data.mode);
+        }
+      });
+
+      activeMode = safeGet('stm-selected-mode');
+      if (!MODES[activeMode]) activeMode = 'population';
+      applyModeAppearance(activeMode);
+      setupFirebaseAuth().catch(error => {
+        console.error('STM: Firebase Authentication не запустилась:', error);
+        loginError.textContent = 'Не удалось подключиться к сервису входа. Проверьте интернет и обновите страницу.';
+      });
+
+      async function applyPendingUpdate() {
+        applyUpdate.disabled = true;
+        applyUpdate.textContent = 'Сохраняем…';
+        const saved = await requestSaveBeforeSwitch(frameFor(activeMode));
+        if (!saved) {
+          applyUpdate.disabled = false;
+          applyUpdate.textContent = 'Сохранить и обновить';
+          showNotice('Не удалось подтвердить сохранение. Обновление отложено.', 5000);
+          return;
+        }
+        window.location.reload();
+      }
+
+      updateLater.addEventListener('click', () => { updateNotice.hidden = true; });
+      applyUpdate.addEventListener('click', applyPendingUpdate);
+
+      if ('serviceWorker' in navigator && window.isSecureContext && location.hostname !== 'appassets.androidplatform.net') {
+        let hadController = Boolean(navigator.serviceWorker.controller);
+        let autoUpdateInProgress = false;
+
+        async function applyServiceWorkerUpdateAutomatically() {
+          if (autoUpdateInProgress) return;
+          autoUpdateInProgress = true;
+          try {
+            const saved = await requestSaveBeforeSwitch(frameFor(activeMode));
+            if (!saved) {
+              autoUpdateInProgress = false;
+              updateNotice.hidden = false;
+              showNotice('Новая версия готова, но черновик не подтвердил сохранение. Нажмите «Сохранить и обновить» позже.', 7000);
+              return;
+            }
+            window.location.reload();
+          } catch (error) {
+            console.warn('STM: автоматическое обновление отложено:', error);
+            autoUpdateInProgress = false;
+            updateNotice.hidden = false;
+          }
+        }
+
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!hadController) {
+            hadController = true;
+            return;
+          }
+          applyServiceWorkerUpdateAutomatically();
+        });
+
+        navigator.serviceWorker.register('./sw.js', { updateViaCache:'none' })
+          .then(registration => {
+            registration.update().catch(() => {});
+            const check = () => {
+              if (document.visibilityState === 'visible') registration.update().catch(() => {});
+            };
+            document.addEventListener('visibilitychange', check);
+            window.addEventListener('focus', check);
+            // While the installed PWA remains open, discover published updates
+            // periodically. Hidden/background tabs skip the check.
+            window.setInterval(check, 60 * 1000);
+          })
+          .catch(error => console.warn('STM: Service Worker registration failed', error));
+      }
+    })();
+  </script>
+</body>
+</html>
