@@ -2,7 +2,7 @@ name: Build STM Android APK
 
 on:
   push:
-    branches: [android-app]
+    branches: [android-app-independent]
     paths:
       - "android/**"
       - ".github/workflows/android-apk.yml"
@@ -41,15 +41,6 @@ jobs:
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Use STM launcher icon
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p android/app/src/main/res/drawable-nodpi
-          curl -fsSL "https://raw.githubusercontent.com/etalonstandart/STM/main/icon.png" \
-            -o android/app/src/main/res/drawable-nodpi/ic_launcher.png
-          file android/app/src/main/res/drawable-nodpi/ic_launcher.png
 
       - name: Detect signing configuration
         id: signing
