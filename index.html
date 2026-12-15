@@ -336,7 +336,7 @@
       updateLater.addEventListener('click', () => { updateNotice.hidden = true; });
       applyUpdate.addEventListener('click', applyPendingUpdate);
 
-      if ('serviceWorker' in navigator && window.isSecureContext) {
+      if ('serviceWorker' in navigator && window.isSecureContext && location.hostname !== 'appassets.androidplatform.net') {
         let hadController = Boolean(navigator.serviceWorker.controller);
         let autoUpdateInProgress = false;
 
