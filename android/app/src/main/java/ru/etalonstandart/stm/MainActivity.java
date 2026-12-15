@@ -10,6 +10,8 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Bundle;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
@@ -25,6 +27,9 @@ import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceError;
+import android.webkit.SslErrorHandler;
+import android.net.http.SslError;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -49,6 +54,8 @@ public class MainActivity extends Activity {
     private static final int REQUEST_LOCATION = 4102;
     private static final int REQUEST_FILE_CHOOSER = 4103;
     private static final int REQUEST_INITIAL_PERMISSIONS = 4104;
+    private static final int MAX_MAIN_FRAME_RETRIES = 4;
+    private static final long[] RETRY_DELAYS_MS = {1200L, 2500L, 5000L, 9000L};
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
@@ -58,6 +65,10 @@ public class MainActivity extends Activity {
     private GeolocationPermissions.Callback pendingGeoCallback;
     private String pendingGeoOrigin;
     private OnBackInvokedCallback backInvokedCallback;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private int mainFrameRetryCount = 0;
+    private boolean initialPermissionsRequested = false;
+    private boolean pageCommitted = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -109,6 +120,41 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 CookieManager.getInstance().flush();
+            }
+
+            @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                super.onPageCommitVisible(view, url);
+                pageCommitted = true;
+                mainFrameRetryCount = 0;
+                if (!initialPermissionsRequested) {
+                    initialPermissionsRequested = true;
+                    // Request runtime permissions only after the web app has rendered.
+                    // This prevents Android permission dialogs from interrupting the first TLS/WebView load.
+                    mainHandler.postDelayed(() -> {
+                        if (!isFinishing() && !isDestroyed()) requestInitialPermissions();
+                    }, 350L);
+                }
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                super.onReceivedError(view, request, error);
+                if (request != null && request.isForMainFrame()) {
+                    pageCommitted = false;
+                    scheduleMainPageRetry();
+                }
+            }
+
+            @Override
+            public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                // Never bypass certificate validation. Cancel and retry the HTTPS page instead.
+                handler.cancel();
+                if (error != null && error.getUrl() != null
+                        && error.getUrl().startsWith("https://etalonstandart.github.io/")) {
+                    pageCommitted = false;
+                    scheduleMainPageRetry();
+                }
             }
         });
 
@@ -207,8 +253,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        webView.loadUrl(BuildConfig.STM_WEB_URL);
-        requestInitialPermissions();
+        loadMainPage(false);
 
         if (Build.VERSION.SDK_INT >= 33) {
             backInvokedCallback = this::handleBackAction;
@@ -217,6 +262,34 @@ public class MainActivity extends Activity {
                 backInvokedCallback
             );
         }
+    }
+
+    private void loadMainPage(boolean bypassCache) {
+        if (webView == null || isFinishing() || isDestroyed()) return;
+        if (bypassCache) {
+            webView.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
+        } else {
+            webView.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
+        }
+        webView.loadUrl(BuildConfig.STM_WEB_URL);
+    }
+
+    private void scheduleMainPageRetry() {
+        if (mainFrameRetryCount >= MAX_MAIN_FRAME_RETRIES || webView == null) {
+            runOnUiThread(() -> Toast.makeText(
+                MainActivity.this,
+                "Не удалось подключиться к STM. Проверьте интернет и нажмите «Повторить».",
+                Toast.LENGTH_LONG
+            ).show());
+            return;
+        }
+        final int retryIndex = mainFrameRetryCount++;
+        long delay = RETRY_DELAYS_MS[Math.min(retryIndex, RETRY_DELAYS_MS.length - 1)];
+        mainHandler.removeCallbacksAndMessages(null);
+        mainHandler.postDelayed(() -> {
+            if (webView == null || isFinishing() || isDestroyed() || pageCommitted) return;
+            loadMainPage(true);
+        }, delay);
     }
 
     private boolean handleNavigation(Uri uri) {
@@ -428,7 +501,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (webView != null) webView.onResume();
+        if (webView != null) {
+            webView.onResume();
+            if (!pageCommitted && mainFrameRetryCount < MAX_MAIN_FRAME_RETRIES) scheduleMainPageRetry();
+        }
     }
 
     @Override
@@ -443,6 +519,7 @@ public class MainActivity extends Activity {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backInvokedCallback);
             backInvokedCallback = null;
         }
+        mainHandler.removeCallbacksAndMessages(null);
         if (webView != null) {
             webView.removeJavascriptInterface("AndroidBridge");
             webView.destroy();
