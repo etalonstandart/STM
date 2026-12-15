@@ -10,6 +10,8 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import android.os.Environment;
 import android.provider.OpenableColumns;
 import android.webkit.CookieManager;
@@ -49,6 +51,7 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingWebPermission;
     private GeolocationPermissions.Callback pendingGeoCallback;
     private String pendingGeoOrigin;
+    private OnBackInvokedCallback backInvokedCallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -160,6 +163,14 @@ public class MainActivity extends Activity {
         });
 
         webView.loadUrl(BuildConfig.STM_WEB_URL);
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            backInvokedCallback = this::handleBackAction;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                backInvokedCallback
+            );
+        }
     }
 
     private boolean handleNavigation(Uri uri) {
@@ -258,20 +269,33 @@ public class MainActivity extends Activity {
                 String base64 = item.optString("base64", "");
                 byte[] bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
                 String safeName = name.replaceAll("[^A-Za-z0-9А-Яа-я._-]", "_");
-                File target = new File(shareDir, System.currentTimeMillis() + "-" + safeName);
+                if (safeName.trim().isEmpty()) safeName = "stm-file-" + (i + 1);
+                File target = new File(shareDir, safeName);
+                if (target.exists() && !target.delete()) {
+                    target = new File(shareDir, System.nanoTime() + "-" + safeName);
+                }
                 try (FileOutputStream output = new FileOutputStream(target)) {
                     output.write(bytes);
+                    output.flush();
                 }
                 uris.add(FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", target));
                 if (commonMime == null) commonMime = mime;
                 else if (!commonMime.equals(mime)) commonMime = "*/*";
             }
 
-            Intent intent = new Intent(Intent.ACTION_SEND_MULTIPLE);
+            Intent intent;
+            if (uris.size() == 1) {
+                // ACTION_SEND reliably passes the report text as a caption with one ZIP.
+                intent = new Intent(Intent.ACTION_SEND);
+                intent.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+            } else {
+                intent = new Intent(Intent.ACTION_SEND_MULTIPLE);
+                intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+            }
             intent.setType(commonMime == null ? "*/*" : commonMime);
-            intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
             intent.putExtra(Intent.EXTRA_TEXT, payload.optString("text", ""));
-            intent.putExtra(Intent.EXTRA_SUBJECT, payload.optString("title", "STM"));
+            intent.putExtra(Intent.EXTRA_SUBJECT, payload.optString("title", "Фотоотчёт"));
+            intent.putExtra(Intent.EXTRA_TITLE, payload.optString("title", "Фотоотчёт"));
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             ClipData clip = ClipData.newUri(getContentResolver(), "STM files", uris.get(0));
             for (int i = 1; i < uris.size(); i++) clip.addItem(new ClipData.Item(uris.get(i)));
@@ -301,13 +325,27 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void handleBackAction() {
+        if (webView == null) {
+            finish();
+            return;
+        }
+        webView.evaluateJavascript(
+            "(function(){return typeof window.stmHandleAndroidBack === 'function' ? window.stmHandleAndroidBack() === true : false;})()",
+            value -> {
+                if ("true".equals(value)) return;
+                if (webView != null && webView.canGoBack()) {
+                    webView.goBack();
+                } else {
+                    finish();
+                }
+            }
+        );
+    }
+
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
-        }
+        handleBackAction();
     }
 
     @Override
@@ -324,6 +362,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= 33 && backInvokedCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backInvokedCallback);
+            backInvokedCallback = null;
+        }
         if (webView != null) {
             webView.removeJavascriptInterface("AndroidBridge");
             webView.destroy();
