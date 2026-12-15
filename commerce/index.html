@@ -2992,36 +2992,66 @@
     }
     if (!html5QrCode) return;
 
+    // html5-qrcode creates its video element asynchronously inside #reader.
+    // Wait for the real MediaStreamTrack, then set zoom on the camera track itself.
+    let videoTrack = null;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const video = document.querySelector('#reader video');
+      const stream = video && video.srcObject;
+      const tracks = stream && typeof stream.getVideoTracks === 'function'
+        ? stream.getVideoTracks() : [];
+      videoTrack = tracks && tracks.length ? tracks[0] : null;
+      if (videoTrack && videoTrack.readyState === 'live') break;
+      videoTrack = null;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    if (!videoTrack) {
+      showToast('Не удалось получить видеопоток камеры сканера.');
+      return;
+    }
+
     let capabilities = {};
     try {
-      capabilities = html5QrCode.getRunningTrackCapabilities() || {};
+      capabilities = videoTrack.getCapabilities ? videoTrack.getCapabilities() : {};
     } catch (_) {}
 
-    // Request continuous autofocus where the Android camera exposes it.
+    // Ask the browser camera provider to keep autofocus active when supported.
     if (Array.isArray(capabilities.focusMode) && capabilities.focusMode.includes('continuous')) {
       try {
-        await html5QrCode.applyVideoConstraints({ focusMode: 'continuous' });
-      } catch (_) {}
-    }
-
-    // Use a fixed 2.0x camera zoom, not a multiplier of the previous zoom value.
-    try {
-      const zoom = capabilities.zoom;
-      const supportsFixedZoom = zoom &&
-        Number.isFinite(zoom.min) && Number.isFinite(zoom.max) &&
-        zoom.min <= 2.0 && zoom.max >= 2.0;
-      if (supportsFixedZoom) {
-        await html5QrCode.applyVideoConstraints({ zoom: 2.0 });
-      } else {
-        // Some Android WebView camera providers do not publish capabilities
-        // until after the first frame; still request the fixed zoom directly.
-        await html5QrCode.applyVideoConstraints({ advanced: [{ zoom: 2.0 }] });
+        await videoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+      } catch (_) {
+        try { await videoTrack.applyConstraints({ focusMode: 'continuous' }); } catch (_) {}
       }
-    } catch (_) {
-      // The browser cannot force optical/digital camera zoom if the device driver
-      // does not expose the zoom constraint.
     }
 
+    // Fixed 2x camera zoom. Apply it directly to the live MediaStreamTrack;
+    // do not rely on html5-qrcode's wrapper constraints.
+    let zoomApplied = false;
+    const zoomRange = capabilities.zoom;
+    const supports2x = !zoomRange ||
+      (Number.isFinite(zoomRange.min) && Number.isFinite(zoomRange.max) &&
+       zoomRange.min <= 2 && zoomRange.max >= 2);
+
+    if (supports2x && typeof videoTrack.applyConstraints === 'function') {
+      try {
+        await videoTrack.applyConstraints({ advanced: [{ zoom: 2 }] });
+        zoomApplied = true;
+      } catch (_) {
+        try {
+          await videoTrack.applyConstraints({ zoom: 2 });
+          zoomApplied = true;
+        } catch (_) {}
+      }
+    }
+
+    if (!zoomApplied) {
+      showToast(zoomRange && Number.isFinite(zoomRange.max) && zoomRange.max < 2
+        ? 'Эта камера не поддерживает увеличение 2×.'
+        : 'Камера не разрешила установить увеличение 2×.');
+    }
+
+    // Show flashlight only when the active camera actually supports torch.
     if (capabilities.torch && flashButton) {
       flashButton.style.display = 'flex';
       flashButton.style.alignItems = 'center';
