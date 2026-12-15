@@ -20,8 +20,8 @@ android {
         applicationId "ru.etalonstandart.stm"
         minSdk 24
         targetSdk 35
-        versionCode 5
-        versionName "1.0.4"
+        versionCode 6
+        versionName "1.0.5"
         buildConfigField "String", "STM_WEB_URL", '"https://etalonstandart.github.io/STM/"'
     }
 
