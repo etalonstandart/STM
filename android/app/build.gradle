@@ -7,7 +7,7 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId "ru.etalonstandart.stm.v2"
+        applicationId "ru.etalonstandart.stm.v3"
         minSdk 24
         targetSdk 35
         versionCode 1
