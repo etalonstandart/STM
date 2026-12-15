@@ -1,0 +1,114 @@
+name: Build STM Android APK
+
+on:
+  push:
+    branches: [android-app]
+    paths:
+      - "android/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build STM Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Android SDK command-line tools were not found"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Use STM launcher icon
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/res/drawable-nodpi
+          curl -fsSL "https://raw.githubusercontent.com/etalonstandart/STM/main/icon.png" \
+            -o android/app/src/main/res/drawable-nodpi/ic_launcher.png
+          file android/app/src/main/res/drawable-nodpi/ic_launcher.png
+
+      - name: Detect signing configuration
+        id: signing
+        shell: bash
+        env:
+          STM_RELEASE_KEYSTORE_BASE64: ${{ secrets.STM_RELEASE_KEYSTORE_BASE64 }}
+          STM_RELEASE_STORE_PASSWORD: ${{ secrets.STM_RELEASE_STORE_PASSWORD }}
+          STM_RELEASE_KEY_ALIAS: ${{ secrets.STM_RELEASE_KEY_ALIAS }}
+          STM_RELEASE_KEY_PASSWORD: ${{ secrets.STM_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$STM_RELEASE_KEYSTORE_BASE64" ]] && \
+             [[ -n "$STM_RELEASE_STORE_PASSWORD" ]] && \
+             [[ -n "$STM_RELEASE_KEY_ALIAS" ]] && \
+             [[ -n "$STM_RELEASE_KEY_PASSWORD" ]]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Decode persistent release keystore
+        if: steps.signing.outputs.release == 'true'
+        shell: bash
+        env:
+          STM_RELEASE_KEYSTORE_BASE64: ${{ secrets.STM_RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          echo "$STM_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/stm-release.jks"
+          chmod 600 "$RUNNER_TEMP/stm-release.jks"
+
+      - name: Build debug APK (compatible test install)
+        if: steps.signing.outputs.release != 'true'
+        working-directory: android
+        run: gradle --no-daemon assembleDebug
+
+      - name: Build signed release APK
+        if: steps.signing.outputs.release == 'true'
+        working-directory: android
+        env:
+          STM_RELEASE_STORE_FILE: ${{ runner.temp }}/stm-release.jks
+          STM_RELEASE_STORE_PASSWORD: ${{ secrets.STM_RELEASE_STORE_PASSWORD }}
+          STM_RELEASE_KEY_ALIAS: ${{ secrets.STM_RELEASE_KEY_ALIAS }}
+          STM_RELEASE_KEY_PASSWORD: ${{ secrets.STM_RELEASE_KEY_PASSWORD }}
+        run: gradle --no-daemon assembleRelease
+
+      - name: Upload debug APK
+        if: steps.signing.outputs.release != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: STM-Android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload signed release APK
+        if: steps.signing.outputs.release == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: STM-Android-release
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 90
