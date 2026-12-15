@@ -5441,6 +5441,33 @@
           if (err && err.name === 'AbortError') return;
         }
       }
+
+      // Android APK provides a native share bridge because Android WebView
+      // does not expose navigator.share() consistently.
+      if (window.AndroidBridge && typeof window.AndroidBridge.shareFiles === 'function') {
+        const nativeFiles = await Promise.all(files.map(file => new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const dataUrl = String(reader.result || '');
+            resolve({
+              name: file.name,
+              type: file.type || 'application/octet-stream',
+              base64: dataUrl.includes(',') ? dataUrl.slice(dataUrl.indexOf(',') + 1) : ''
+            });
+          };
+          reader.onerror = () => reject(new Error('Не удалось подготовить файл к отправке.'));
+          reader.readAsDataURL(file);
+        })));
+        window.AndroidBridge.shareFiles(JSON.stringify({
+          title: subjectText || 'STM',
+          text: message,
+          files: nativeFiles
+        }));
+        if (onSuccess) await onSuccess();
+        if (isMultiSelectMode) { selectedArchives.clear(); isMultiSelectMode = false; renderArchiveList(); }
+        return;
+      }
+
       for (const file of files) {
         const url = URL.createObjectURL(file);
         const link = document.createElement('a');
