@@ -14,6 +14,7 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import android.os.Environment;
 import android.provider.OpenableColumns;
+import android.provider.MediaStore;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.GeolocationPermissions;
@@ -48,6 +49,8 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
+    private Uri pendingCameraUri;
+    private File pendingCameraFile;
     private PermissionRequest pendingWebPermission;
     private GeolocationPermissions.Callback pendingGeoCallback;
     private String pendingGeoOrigin;
@@ -121,19 +124,41 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (filePathCallback != null) filePathCallback.onReceiveValue(null);
                 filePathCallback = callback;
-                Intent intent;
                 try {
-                    intent = params.createIntent();
-                    intent.addCategory(Intent.CATEGORY_OPENABLE);
-                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
-                    if (intent.getType() == null || "*/*".equals(intent.getType())) {
-                        intent.setType("*/*");
+                    // Show Android's native source chooser with both Camera and media/files.
+                    File cameraDir = new File(getCacheDir(), "stm-camera");
+                    if (!cameraDir.exists() && !cameraDir.mkdirs()) {
+                        throw new IllegalStateException("Не удалось создать временную папку камеры");
                     }
-                    startActivityForResult(intent, REQUEST_FILE_CHOOSER);
+                    pendingCameraFile = new File(cameraDir, "photo-" + System.currentTimeMillis() + ".jpg");
+                    pendingCameraUri = FileProvider.getUriForFile(
+                        MainActivity.this,
+                        getPackageName() + ".fileprovider",
+                        pendingCameraFile
+                    );
+
+                    Intent mediaIntent = new Intent(Intent.ACTION_GET_CONTENT);
+                    mediaIntent.addCategory(Intent.CATEGORY_OPENABLE);
+                    mediaIntent.setType("image/*");
+                    mediaIntent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,
+                        params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                    mediaIntent.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+
+                    Intent cameraIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                    cameraIntent.putExtra(MediaStore.EXTRA_OUTPUT, pendingCameraUri);
+                    cameraIntent.setClipData(ClipData.newUri(getContentResolver(), "Camera photo", pendingCameraUri));
+                    cameraIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+
+                    Intent chooser = Intent.createChooser(mediaIntent, "Выберите источник фотографии");
+                    chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{cameraIntent});
+                    chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    startActivityForResult(chooser, REQUEST_FILE_CHOOSER);
                     return true;
                 } catch (Exception error) {
                     filePathCallback = null;
-                    Toast.makeText(MainActivity.this, "Не удалось открыть выбор файлов", Toast.LENGTH_SHORT).show();
+                    pendingCameraUri = null;
+                    pendingCameraFile = null;
+                    Toast.makeText(MainActivity.this, "Не удалось открыть системный выбор камеры и медиа", Toast.LENGTH_LONG).show();
                     return false;
                 }
             }
@@ -311,17 +336,22 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_FILE_CHOOSER && filePathCallback != null) {
             Uri[] results = null;
-            if (resultCode == RESULT_OK && data != null) {
-                if (data.getClipData() != null) {
+            if (resultCode == RESULT_OK) {
+                // Camera apps normally return RESULT_OK with a null Intent when EXTRA_OUTPUT is used.
+                if (pendingCameraFile != null && pendingCameraFile.exists() && pendingCameraFile.length() > 0) {
+                    results = new Uri[]{pendingCameraUri};
+                } else if (data != null && data.getClipData() != null) {
                     int count = data.getClipData().getItemCount();
                     results = new Uri[count];
                     for (int i = 0; i < count; i++) results[i] = data.getClipData().getItemAt(i).getUri();
-                } else if (data.getData() != null) {
+                } else if (data != null && data.getData() != null) {
                     results = new Uri[]{data.getData()};
                 }
             }
             filePathCallback.onReceiveValue(results);
             filePathCallback = null;
+            pendingCameraUri = null;
+            pendingCameraFile = null;
         }
     }
 
