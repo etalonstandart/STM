@@ -16,9 +16,9 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@drawable/ic_stm"
+        android:icon="@drawable/ic_launcher"
         android:label="Фотоотчёты"
-        android:roundIcon="@drawable/ic_stm"
+        android:roundIcon="@drawable/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false"
