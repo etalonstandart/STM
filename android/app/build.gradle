@@ -15,6 +15,7 @@ android {
 
     defaultConfig {
         // Stable application identity for all future STM Android updates.
+        // A one-time reinstall is required when moving from the previous .v3 package.
         applicationId "ru.etalonstandart.stm"
         minSdk 24
         targetSdk 35
