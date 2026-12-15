@@ -11,12 +11,13 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@drawable/ic_stm"
-        android:label="STM"
-        android:roundIcon="@drawable/ic_stm"
+        android:icon="@drawable/ic_launcher"
+        android:label="Фотоотчёты"
+        android:roundIcon="@drawable/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
-        android:usesCleartextTraffic="false">
+        android:usesCleartextTraffic="false"
+        android:enableOnBackInvokedCallback="true">
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
