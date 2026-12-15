@@ -548,6 +548,13 @@ public class MainActivity extends ComponentActivity {
         nativeScannerDialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         nativeScannerDialog.setContentView(root);
         nativeScannerDialog.setCancelable(false);
+        nativeScannerDialog.setOnKeyListener((dialog, keyCode, event) -> {
+            if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.getAction() == android.view.KeyEvent.ACTION_UP) {
+                closeNativeScanner(true);
+                return true;
+            }
+            return false;
+        });
         nativeScannerDialog.setOnDismissListener(dialog -> releaseNativeScanner());
         nativeScannerDialog.show();
         Window window = nativeScannerDialog.getWindow();
@@ -796,6 +803,10 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void handleBackAction() {
+        if (nativeScanActive) {
+            closeNativeScanner(true);
+            return;
+        }
         if (webView == null) {
             finish();
             return;
@@ -835,6 +846,7 @@ public class MainActivity extends ComponentActivity {
 
     @Override
     protected void onDestroy() {
+        if (nativeScanActive) closeNativeScanner(false);
         if (Build.VERSION.SDK_INT >= 33 && backInvokedCallback != null) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backInvokedCallback);
             backInvokedCallback = null;
