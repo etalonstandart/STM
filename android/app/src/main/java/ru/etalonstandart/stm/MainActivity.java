@@ -120,6 +120,7 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 CookieManager.getInstance().flush();
+                installAndroidScannerZoom();
             }
 
             @Override
@@ -262,6 +263,50 @@ public class MainActivity extends Activity {
                 backInvokedCallback
             );
         }
+    }
+
+    // Android-only camera zoom: keep the live scanner camera at a fixed 2x
+    // while the barcode scanner is open. The iPhone/PWA camera path is untouched.
+    private void installAndroidScannerZoom() {
+        if (webView == null || isFinishing() || isDestroyed()) return;
+        String script =
+            "(function(){" +
+            "if(window.__stmAndroidZoom2Installed)return;" +
+            "window.__stmAndroidZoom2Installed=true;" +
+            "var applyZoom=async function(){" +
+            "var modal=document.getElementById('scannerModal');" +
+            "if(!modal||getComputedStyle(modal).display==='none')return;" +
+            "var videos=document.querySelectorAll('#reader video');" +
+            "for(var i=0;i<videos.length;i++){" +
+            "var video=videos[i];var stream=video.srcObject;" +
+            "if(!stream||!stream.getVideoTracks)continue;" +
+            "var tracks=stream.getVideoTracks();" +
+            "for(var j=0;j<tracks.length;j++){" +
+            "var track=tracks[j];if(!track||!track.applyConstraints)continue;" +
+            "var caps={};try{caps=track.getCapabilities?track.getCapabilities():{};}catch(e){}" +
+            "var range=caps.zoom;" +
+            "if(range&&((Number(range.min)>2)||(Number(range.max)<2)))continue;" +
+            "var current;try{current=track.getSettings?track.getSettings().zoom:undefined;}catch(e){}" +
+            "if(Number.isFinite(current)&&Math.abs(current-2)<0.05){" +
+            "track.__stmZoom2Applied=true;continue;}" +
+            "if(track.__stmZoom2Applied&&!Number.isFinite(current))continue;" +
+            "if(track.__stmZoom2Busy)continue;" +
+            "track.__stmZoom2Busy=true;" +
+            "try{" +
+            "try{await track.applyConstraints({advanced:[{zoom:2}]});}" +
+            "catch(firstError){await track.applyConstraints({zoom:2});}" +
+            "track.__stmZoom2Applied=true;" +
+            "}catch(error){" +
+            "track.__stmZoom2Applied=false;" +
+            "console.warn('STM Android: fixed 2x camera zoom is not supported by this camera',error);" +
+            "}finally{track.__stmZoom2Busy=false;}" +
+            "}" +
+            "}" +
+            "};" +
+            "window.__stmAndroidZoom2Timer=setInterval(function(){applyZoom();},600);" +
+            "applyZoom();" +
+            "})();";
+        webView.evaluateJavascript(script, null);
     }
 
     // Initial permissions are intentionally requested only after the first page commit.
