@@ -3025,30 +3025,44 @@
     }
 
     // Request real camera-track zoom at 3x (not CSS/video-element scaling).
-    // If the browser reports a zoom range, ensure 3x is inside that range.
     const TARGET_CAMERA_ZOOM = 3;
     const zoomRange = capabilities.zoom;
     const supports3x = !zoomRange ||
       (Number.isFinite(zoomRange.min) && Number.isFinite(zoomRange.max) &&
        zoomRange.min <= TARGET_CAMERA_ZOOM && zoomRange.max >= TARGET_CAMERA_ZOOM);
     let zoomApplied = false;
+    let zoomRequestAccepted = false;
 
     if (supports3x && typeof videoTrack.applyConstraints === 'function') {
       try {
         await videoTrack.applyConstraints({ advanced: [{ zoom: TARGET_CAMERA_ZOOM }] });
-        zoomApplied = true;
+        zoomRequestAccepted = true;
       } catch (_) {
         try {
           await videoTrack.applyConstraints({ zoom: TARGET_CAMERA_ZOOM });
-          zoomApplied = true;
+          zoomRequestAccepted = true;
         } catch (_) {}
       }
     }
 
-    if (!zoomApplied) {
-      showToast(zoomRange && Number.isFinite(zoomRange.max) && zoomRange.max < TARGET_CAMERA_ZOOM
-        ? 'Эта камера не поддерживает увеличение 3×.'
-        : 'Android не предоставил камере увеличение 3×. Возможно, WebView не поддерживает эту функцию на устройстве.');
+    // Verify the actual camera setting; a resolved constraint request alone
+    // does not prove that the browser applied the requested zoom.
+    let actualZoom = null;
+    try {
+      const settings = videoTrack.getSettings ? videoTrack.getSettings() : {};
+      actualZoom = Number.isFinite(settings.zoom) ? settings.zoom : null;
+    } catch (_) {}
+
+    zoomApplied = actualZoom !== null && actualZoom >= TARGET_CAMERA_ZOOM - 0.05;
+
+    if (zoomApplied) {
+      showToast('Увеличение камеры установлено: 3×');
+    } else if (zoomRange && Number.isFinite(zoomRange.max) && zoomRange.max < TARGET_CAMERA_ZOOM) {
+      showToast('Эта камера поддерживает увеличение только до ' + zoomRange.max + '×.');
+    } else if (zoomRequestAccepted && actualZoom === null) {
+      showToast('Запрос 3× отправлен, но Android не сообщает фактический зум камеры.');
+    } else {
+      showToast('Android WebView не применил увеличение 3× к этой камере.');
     }
 
     // Show flashlight only when the active camera reports torch support.
