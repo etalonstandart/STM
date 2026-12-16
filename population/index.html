@@ -2838,10 +2838,9 @@
     }
     if (!html5QrCode) return;
 
-    // html5-qrcode creates its video element asynchronously inside #reader.
-    // Wait for the real MediaStreamTrack, then set zoom on the camera track itself.
+    // Wait until html5-qrcode attaches the live camera MediaStreamTrack.
     let videoTrack = null;
-    for (let attempt = 0; attempt < 20; attempt++) {
+    for (let attempt = 0; attempt < 30; attempt++) {
       const video = document.querySelector('#reader video');
       const stream = video && video.srcObject;
       const tracks = stream && typeof stream.getVideoTracks === 'function'
@@ -2862,7 +2861,7 @@
       capabilities = videoTrack.getCapabilities ? videoTrack.getCapabilities() : {};
     } catch (_) {}
 
-    // Ask the browser camera provider to keep autofocus active when supported.
+    // Keep continuous autofocus enabled where the camera exposes this control.
     if (Array.isArray(capabilities.focusMode) && capabilities.focusMode.includes('continuous')) {
       try {
         await videoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
@@ -2871,33 +2870,34 @@
       }
     }
 
-    // Fixed 2x camera zoom. Apply it directly to the live MediaStreamTrack;
-    // do not rely on html5-qrcode's wrapper constraints.
-    let zoomApplied = false;
+    // Request real camera-track zoom at 3x (not CSS/video-element scaling).
+    // If the browser reports a zoom range, ensure 3x is inside that range.
+    const TARGET_CAMERA_ZOOM = 3;
     const zoomRange = capabilities.zoom;
-    const supports2x = !zoomRange ||
+    const supports3x = !zoomRange ||
       (Number.isFinite(zoomRange.min) && Number.isFinite(zoomRange.max) &&
-       zoomRange.min <= 2 && zoomRange.max >= 2);
+       zoomRange.min <= TARGET_CAMERA_ZOOM && zoomRange.max >= TARGET_CAMERA_ZOOM);
+    let zoomApplied = false;
 
-    if (supports2x && typeof videoTrack.applyConstraints === 'function') {
+    if (supports3x && typeof videoTrack.applyConstraints === 'function') {
       try {
-        await videoTrack.applyConstraints({ advanced: [{ zoom: 2 }] });
+        await videoTrack.applyConstraints({ advanced: [{ zoom: TARGET_CAMERA_ZOOM }] });
         zoomApplied = true;
       } catch (_) {
         try {
-          await videoTrack.applyConstraints({ zoom: 2 });
+          await videoTrack.applyConstraints({ zoom: TARGET_CAMERA_ZOOM });
           zoomApplied = true;
         } catch (_) {}
       }
     }
 
     if (!zoomApplied) {
-      showToast(zoomRange && Number.isFinite(zoomRange.max) && zoomRange.max < 2
-        ? 'Эта камера не поддерживает увеличение 2×.'
-        : 'Камера не разрешила установить увеличение 2×.');
+      showToast(zoomRange && Number.isFinite(zoomRange.max) && zoomRange.max < TARGET_CAMERA_ZOOM
+        ? 'Эта камера не поддерживает увеличение 3×.'
+        : 'Android не предоставил камере увеличение 3×. Возможно, WebView не поддерживает эту функцию на устройстве.');
     }
 
-    // Show flashlight only when the active camera actually supports torch.
+    // Show flashlight only when the active camera reports torch support.
     if (capabilities.torch && flashButton) {
       flashButton.style.display = 'flex';
       flashButton.style.alignItems = 'center';
