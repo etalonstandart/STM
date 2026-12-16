@@ -2836,89 +2836,71 @@
       flashButton.classList.remove('is-on');
       flashButton.setAttribute('aria-label', 'Включить фонарик');
     }
-    if (!html5QrCode) return;
+    if (!html5QrCode || !html5QrCode.isScanning) return;
 
-    // Wait until html5-qrcode attaches the live camera MediaStreamTrack.
-    let videoTrack = null;
-    for (let attempt = 0; attempt < 30; attempt++) {
-      const video = document.querySelector('#reader video');
-      const stream = video && video.srcObject;
-      const tracks = stream && typeof stream.getVideoTracks === 'function'
-        ? stream.getVideoTracks() : [];
-      videoTrack = tracks && tracks.length ? tracks[0] : null;
-      if (videoTrack && videoTrack.readyState === 'live') break;
-      videoTrack = null;
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
+    const TARGET_CAMERA_ZOOM = 3;
+    let cameraCapabilities;
 
-    if (!videoTrack) {
-      showToast('Не удалось получить видеопоток камеры сканера.');
+    // Use html5-qrcode's own running-camera API instead of reaching into
+    // #reader video.srcObject and manipulating MediaStreamTrack directly.
+    try {
+      cameraCapabilities = html5QrCode.getRunningTrackCameraCapabilities();
+    } catch (error) {
+      showToast('Не удалось получить возможности камеры сканера.');
       return;
     }
 
-    let capabilities = {};
+    // html5-qrcode exposes zoom as a feature object with explicit support,
+    // range, and apply methods.
+    let zoomFeature;
+    let zoomRange = null;
     try {
-      capabilities = videoTrack.getCapabilities ? videoTrack.getCapabilities() : {};
-    } catch (_) {}
-
-    // Keep continuous autofocus enabled where the camera exposes this control.
-    if (Array.isArray(capabilities.focusMode) && capabilities.focusMode.includes('continuous')) {
-      try {
-        await videoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
-      } catch (_) {
-        try { await videoTrack.applyConstraints({ focusMode: 'continuous' }); } catch (_) {}
+      zoomFeature = cameraCapabilities.zoomFeature();
+      if (!zoomFeature.isSupported()) {
+        showToast('Эта камера или Android WebView не поддерживает управление зумом.');
+      } else {
+        zoomRange = zoomFeature.getCapabilities();
       }
+    } catch (error) {
+      zoomFeature = null;
+      showToast('Android WebView не предоставляет диапазон увеличения камеры.');
     }
 
-    // Request real camera-track zoom at 3x (not CSS/video-element scaling).
-    const TARGET_CAMERA_ZOOM = 3;
-    const zoomRange = capabilities.zoom;
-    const supports3x = !zoomRange ||
-      (Number.isFinite(zoomRange.min) && Number.isFinite(zoomRange.max) &&
-       zoomRange.min <= TARGET_CAMERA_ZOOM && zoomRange.max >= TARGET_CAMERA_ZOOM);
-    let zoomApplied = false;
-    let zoomRequestAccepted = false;
-
-    if (supports3x && typeof videoTrack.applyConstraints === 'function') {
-      try {
-        await videoTrack.applyConstraints({ advanced: [{ zoom: TARGET_CAMERA_ZOOM }] });
-        zoomRequestAccepted = true;
-      } catch (_) {
+    if (zoomFeature && zoomRange) {
+      if (!Number.isFinite(zoomRange.min) || !Number.isFinite(zoomRange.max)) {
+        showToast('Не удалось определить диапазон увеличения камеры.');
+      } else if (zoomRange.max < TARGET_CAMERA_ZOOM || zoomRange.min > TARGET_CAMERA_ZOOM) {
+        showToast('Камера поддерживает увеличение от ' + zoomRange.min + '× до ' + zoomRange.max + '×.');
+      } else {
         try {
-          await videoTrack.applyConstraints({ zoom: TARGET_CAMERA_ZOOM });
-          zoomRequestAccepted = true;
-        } catch (_) {}
+          await zoomFeature.apply(TARGET_CAMERA_ZOOM);
+          // Verify through the same html5-qrcode instance that owns the stream.
+          const settings = html5QrCode.getRunningTrackSettings() || {};
+          const actualZoom = Number.isFinite(settings.zoom) ? settings.zoom : null;
+          if (actualZoom !== null && actualZoom >= TARGET_CAMERA_ZOOM - 0.05) {
+            showToast('Увеличение камеры установлено: 3×');
+          } else if (actualZoom !== null) {
+            showToast('Камера сообщила фактическое увеличение ' + actualZoom + '× вместо 3×.');
+          } else {
+            showToast('Команда 3× выполнена, но камера не сообщает фактический зум.');
+          }
+        } catch (error) {
+          showToast('Не удалось применить увеличение 3× на этой камере.');
+        }
       }
     }
 
-    // Verify the actual camera setting; a resolved constraint request alone
-    // does not prove that the browser applied the requested zoom.
-    let actualZoom = null;
+    // Keep the existing flashlight control, but check support through
+    // html5-qrcode's camera capability API as well.
     try {
-      const settings = videoTrack.getSettings ? videoTrack.getSettings() : {};
-      actualZoom = Number.isFinite(settings.zoom) ? settings.zoom : null;
+      const torchFeature = cameraCapabilities.torchFeature();
+      if (torchFeature.isSupported() && flashButton) {
+        flashButton.style.display = 'flex';
+        flashButton.style.alignItems = 'center';
+        flashButton.style.justifyContent = 'center';
+      }
     } catch (_) {}
-
-    zoomApplied = actualZoom !== null && actualZoom >= TARGET_CAMERA_ZOOM - 0.05;
-
-    if (zoomApplied) {
-      showToast('Увеличение камеры установлено: 3×');
-    } else if (zoomRange && Number.isFinite(zoomRange.max) && zoomRange.max < TARGET_CAMERA_ZOOM) {
-      showToast('Эта камера поддерживает увеличение только до ' + zoomRange.max + '×.');
-    } else if (zoomRequestAccepted && actualZoom === null) {
-      showToast('Запрос 3× отправлен, но Android не сообщает фактический зум камеры.');
-    } else {
-      showToast('Android WebView не применил увеличение 3× к этой камере.');
-    }
-
-    // Show flashlight only when the active camera reports torch support.
-    if (capabilities.torch && flashButton) {
-      flashButton.style.display = 'flex';
-      flashButton.style.alignItems = 'center';
-      flashButton.style.justifyContent = 'center';
-    }
   }
-
   async function toggleScannerTorch() {
     if (!html5QrCode || !html5QrCode.isScanning) return;
     const button = document.getElementById('scannerFlashBtn');
