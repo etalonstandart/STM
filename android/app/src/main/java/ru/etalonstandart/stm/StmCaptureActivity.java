@@ -65,33 +65,29 @@ public class StmCaptureActivity extends Activity implements DecoratedBarcodeView
 
     private boolean applyAdditionalZoom() {
         try {
-            // Access the exact Camera1 instance used by JourneyApps ZXing; never open a second camera.
-            Field cameraInstanceField = scannerView.getBarcodeView().getClass().getSuperclass().getDeclaredField("cameraInstance");
-            cameraInstanceField.setAccessible(true);
-            Object cameraInstance = cameraInstanceField.get(scannerView.getBarcodeView());
-            if (cameraInstance == null) return false;
-            Field managerField = cameraInstance.getClass().getDeclaredField("cameraManager");
-            managerField.setAccessible(true);
-            Object cameraManager = managerField.get(cameraInstance);
-            if (cameraManager == null) return false;
-            Method getCamera = cameraManager.getClass().getMethod("getCamera");
-            android.hardware.Camera camera = (android.hardware.Camera) getCamera.invoke(cameraManager);
-            if (camera == null) return false;
-            android.hardware.Camera.Parameters params = camera.getParameters();
-            if (!params.isZoomSupported()) return false;
-            java.util.List<Integer> ratios = params.getZoomRatios();
-            int currentIndex = params.getZoom();
-            if (ratios == null || ratios.isEmpty() || currentIndex < 0 || currentIndex >= ratios.size()) return false;
-            int currentRatio = ratios.get(currentIndex);
-            int targetRatio = currentRatio + 50; // Add a true 0.5x zoom ratio to the camera already in use.
-            int targetIndex = currentIndex;
-            for (int i = currentIndex + 1; i < ratios.size(); i++) {
-                if (ratios.get(i) >= targetRatio) { targetIndex = i; break; }
-                targetIndex = i;
-            }
-            if (targetIndex == currentIndex) return false;
-            params.setZoom(targetIndex);
-            camera.setParameters(params);
+            // Access the exact CameraInstance used by ZXing. Camera changes are queued
+            // on its own camera thread through the library's public callback API.
+            java.lang.reflect.Field field = scannerView.getBarcodeView().getClass()
+                .getSuperclass().getDeclaredField("cameraInstance");
+            field.setAccessible(true);
+            Object instance = field.get(scannerView.getBarcodeView());
+            if (!(instance instanceof com.journeyapps.barcodescanner.camera.CameraInstance)) return false;
+            com.journeyapps.barcodescanner.camera.CameraInstance cameraInstance =
+                (com.journeyapps.barcodescanner.camera.CameraInstance) instance;
+            cameraInstance.changeCameraParameters(parameters -> {
+                if (!parameters.isZoomSupported()) return parameters;
+                java.util.List<Integer> ratios = parameters.getZoomRatios();
+                int currentIndex = parameters.getZoom();
+                if (ratios == null || ratios.isEmpty() || currentIndex < 0 || currentIndex >= ratios.size()) return parameters;
+                int targetRatio = ratios.get(currentIndex) + 50; // +0.5x ratio
+                int targetIndex = currentIndex;
+                for (int i = currentIndex + 1; i < ratios.size(); i++) {
+                    if (ratios.get(i) >= targetRatio) { targetIndex = i; break; }
+                    targetIndex = i;
+                }
+                if (targetIndex > currentIndex) parameters.setZoom(targetIndex);
+                return parameters;
+            });
             return true;
         } catch (Exception ignored) {
             return false;
