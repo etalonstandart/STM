@@ -57,6 +57,7 @@ public class MainActivity extends android.app.Activity {
     private static final int REQUEST_INITIAL_PERMISSIONS = 4104;
     private static final int REQUEST_NATIVE_ZXING = 4105;
     private String nativeScanMode = "serial";
+    private boolean pendingNativeScanAfterPermission = false;
     private static final int MAX_MAIN_FRAME_RETRIES = 4;
     private static final long[] RETRY_DELAYS_MS = {1200L, 2500L, 5000L, 9000L};
 
@@ -387,10 +388,17 @@ public class MainActivity extends android.app.Activity {
         if (requestCode == REQUEST_INITIAL_PERMISSIONS) {
             getSharedPreferences("stm_permissions", MODE_PRIVATE)
                 .edit().putBoolean("first_request_done", true).apply();
-        } else if (requestCode == REQUEST_CAMERA && pendingWebPermission != null) {
-            if (granted) pendingWebPermission.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
-            else pendingWebPermission.deny();
-            pendingWebPermission = null;
+        } else if (requestCode == REQUEST_CAMERA) {
+            if (pendingWebPermission != null) {
+                if (granted) pendingWebPermission.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                else pendingWebPermission.deny();
+                pendingWebPermission = null;
+            }
+            if (pendingNativeScanAfterPermission) {
+                pendingNativeScanAfterPermission = false;
+                if (granted) mainHandler.post(this::launchNativeZXingScan);
+                else returnNativeScanToWeb(null, true);
+            }
         } else if (requestCode == REQUEST_LOCATION && pendingGeoCallback != null) {
             boolean locationGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                 || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
@@ -507,27 +515,38 @@ public class MainActivity extends android.app.Activity {
         }
     }
 
-    private void startNativeZXingScan(String mode) {
-        nativeScanMode = "sim".equals(mode) ? "sim" : "serial";
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA);
-            Toast.makeText(this, "Разрешите доступ к камере и повторите сканирование", Toast.LENGTH_LONG).show();
-            return;
-        }
+    private void launchNativeZXingScan() {
         try {
-            com.google.zxing.integration.android.IntentIntegrator integrator = new com.google.zxing.integration.android.IntentIntegrator(this);
+            com.google.zxing.integration.android.IntentIntegrator integrator =
+                new com.google.zxing.integration.android.IntentIntegrator(this);
+            integrator.setCaptureActivity(StmCaptureActivity.class);
             integrator.setRequestCode(REQUEST_NATIVE_ZXING);
-            integrator.setDesiredBarcodeFormats(com.google.zxing.integration.android.IntentIntegrator.ONE_D_CODE_TYPES);
-            integrator.setPrompt("STM • " + ("sim".equals(nativeScanMode) ? "Сканирование SIM-карты" : "Сканирование номера счётчика"));
+            integrator.setDesiredBarcodeFormats(
+                com.google.zxing.integration.android.IntentIntegrator.ONE_D_CODE_TYPES);
+            integrator.setPrompt("STM • " + ("sim".equals(nativeScanMode)
+                ? "Сканирование SIM-карты" : "Сканирование номера счётчика"));
             integrator.setCameraId(0);
             integrator.setBeepEnabled(false);
             integrator.setBarcodeImageEnabled(false);
             integrator.setOrientationLocked(true);
             integrator.setTorchEnabled(false);
+            integrator.setTimeout(120000L);
             integrator.initiateScan();
         } catch (Exception e) {
             Toast.makeText(this, "Не удалось запустить нативный ZXing", Toast.LENGTH_LONG).show();
+            returnNativeScanToWeb(null, true);
         }
+    }
+
+    private void startNativeZXingScan(String mode) {
+        nativeScanMode = "sim".equals(mode) ? "sim" : "serial";
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingNativeScanAfterPermission = true;
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA);
+            return;
+        }
+        launchNativeZXingScan();
     }
 
     private void returnNativeScanToWeb(String contents, boolean cancelled) {
