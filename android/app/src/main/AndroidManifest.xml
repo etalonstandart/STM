@@ -33,6 +33,11 @@
                 android:resource="@xml/file_paths" />
         </provider>
         <activity
+            android:name=".StmCaptureActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:stateNotNeeded="true" />
+        <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true"
