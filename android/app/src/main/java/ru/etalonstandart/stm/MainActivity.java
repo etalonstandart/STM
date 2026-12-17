@@ -55,6 +55,8 @@ public class MainActivity extends android.app.Activity {
     private static final int REQUEST_LOCATION = 4102;
     private static final int REQUEST_FILE_CHOOSER = 4103;
     private static final int REQUEST_INITIAL_PERMISSIONS = 4104;
+    private static final int REQUEST_NATIVE_ZXING = 4105;
+    private String nativeScanMode = "serial";
     private static final int MAX_MAIN_FRAME_RETRIES = 4;
     private static final long[] RETRY_DELAYS_MS = {1200L, 2500L, 5000L, 9000L};
 
@@ -409,6 +411,11 @@ public class MainActivity extends android.app.Activity {
             runOnUiThread(() -> shareFilesOnAndroid(json));
         }
 
+        @JavascriptInterface
+        public void scanBarcode(String mode) {
+            runOnUiThread(() -> startNativeZXingScan(mode));
+        }
+
     }
 
     private void shareFilesOnAndroid(String json) {
@@ -472,6 +479,13 @@ public class MainActivity extends android.app.Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_NATIVE_ZXING) {
+            com.google.zxing.integration.android.IntentIntegratorResult scanResult = com.google.zxing.integration.android.IntentIntegrator.parseActivityResult(resultCode, data);
+            if (scanResult != null) {
+                returnNativeScanToWeb(scanResult.getContents(), scanResult.getContents() == null);
+                return;
+            }
+        }
         if (requestCode == REQUEST_FILE_CHOOSER && filePathCallback != null) {
             Uri[] results = null;
             if (resultCode == RESULT_OK) {
@@ -491,6 +505,40 @@ public class MainActivity extends android.app.Activity {
             pendingCameraUri = null;
             pendingCameraFile = null;
         }
+    }
+
+    private void startNativeZXingScan(String mode) {
+        nativeScanMode = "sim".equals(mode) ? "sim" : "serial";
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA);
+            Toast.makeText(this, "Разрешите доступ к камере и повторите сканирование", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            com.google.zxing.integration.android.IntentIntegrator integrator = new com.google.zxing.integration.android.IntentIntegrator(this);
+            integrator.setRequestCode(REQUEST_NATIVE_ZXING);
+            integrator.setDesiredBarcodeFormats(com.google.zxing.integration.android.IntentIntegrator.ALL_CODE_TYPES);
+            integrator.setPrompt("STM • " + ("sim".equals(nativeScanMode) ? "Сканирование SIM-карты" : "Сканирование номера счётчика"));
+            integrator.setCameraId(0);
+            integrator.setBeepEnabled(false);
+            integrator.setBarcodeImageEnabled(false);
+            integrator.setOrientationLocked(true);
+            integrator.setTorchEnabled(false);
+            integrator.initiateScan();
+        } catch (Exception e) {
+            Toast.makeText(this, "Не удалось запустить нативный ZXing", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void returnNativeScanToWeb(String contents, boolean cancelled) {
+        try {
+            JSONObject result = new JSONObject();
+            result.put("mode", nativeScanMode);
+            result.put("text", contents == null ? "" : contents);
+            result.put("cancelled", cancelled);
+            String payload = result.toString();
+            webView.evaluateJavascript("window.onNativeBarcodeScanResult && window.onNativeBarcodeScanResult(" + JSONObject.quote(payload) + ");", null);
+        } catch (Exception ignored) {}
     }
 
     private void handleBackAction() {
