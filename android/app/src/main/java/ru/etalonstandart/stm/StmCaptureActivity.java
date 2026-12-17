@@ -98,7 +98,10 @@ public class StmCaptureActivity extends Activity implements DecoratedBarcodeView
         super.onResume();
         if (captureManager != null) captureManager.onResume();
         // Automatically add +0.5x to the camera's current zoom; no separate zoom control.
-        new Handler(Looper.getMainLooper()).postDelayed(() -> applyAdditionalZoom(), 650L);
+        if (!simMode) {
+            // Extra +0.5x zoom is only for the small Data Matrix meter serial label.
+            new Handler(Looper.getMainLooper()).postDelayed(() -> applyAdditionalZoom(), 650L);
+        }
     }
     @Override protected void onPause() {
         if (captureManager != null) captureManager.onPause();
