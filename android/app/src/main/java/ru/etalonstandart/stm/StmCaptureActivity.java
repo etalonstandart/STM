@@ -6,6 +6,8 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
+import android.os.Handler;
+import android.os.Looper;
 import android.widget.Toast;
 
 import com.google.zxing.client.android.Intents;
@@ -21,9 +23,7 @@ public class StmCaptureActivity extends Activity implements DecoratedBarcodeView
     private CaptureManager captureManager;
     private DecoratedBarcodeView scannerView;
     private Button torchButton;
-    private Button zoomButton;
     private boolean torchOn = false;
-    private boolean zoomApplied = false;
     private boolean simMode = false;
 
     @Override
@@ -43,18 +43,9 @@ public class StmCaptureActivity extends Activity implements DecoratedBarcodeView
             viewfinder.setLaserVisibility(true);
         }
         torchButton = findViewById(R.id.stm_torch_button);
-        zoomButton = findViewById(R.id.stm_zoom_button);
         torchButton.setOnClickListener(v -> {
             if (torchOn) scannerView.setTorchOff();
             else scannerView.setTorchOn();
-        });
-        zoomButton.setOnClickListener(v -> {
-            if (applyAdditionalZoom()) {
-                zoomApplied = true;
-                zoomButton.setText("Зум +0,5× ✓");
-            } else {
-                Toast.makeText(this, "Дополнительный зум недоступен на этой камере", Toast.LENGTH_SHORT).show();
-            }
         });
         captureManager = new CaptureManager(this, scannerView);
         captureManager.initializeFromIntent(getIntent(), savedInstanceState);
@@ -96,16 +87,18 @@ public class StmCaptureActivity extends Activity implements DecoratedBarcodeView
 
     @Override public void onTorchOn() {
         torchOn = true;
-        if (torchButton != null) torchButton.setText("Фонарик: ВКЛ");
+        if (torchButton != null) { torchButton.setText("⚡"); torchButton.setContentDescription("Выключить фонарик"); torchButton.setBackgroundResource(R.drawable.stm_torch_on); torchButton.setElevation(dp(12)); }
     }
     @Override public void onTorchOff() {
         torchOn = false;
-        if (torchButton != null) torchButton.setText("Фонарик: ВЫКЛ");
+        if (torchButton != null) { torchButton.setText("⚡"); torchButton.setContentDescription("Включить фонарик"); torchButton.setBackgroundResource(R.drawable.stm_torch_off); torchButton.setElevation(dp(4)); }
     }
 
     @Override protected void onResume() {
         super.onResume();
         if (captureManager != null) captureManager.onResume();
+        // Automatically add +0.5x to the camera's current zoom; no separate zoom control.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> applyAdditionalZoom(), 650L);
     }
     @Override protected void onPause() {
         if (captureManager != null) captureManager.onPause();
