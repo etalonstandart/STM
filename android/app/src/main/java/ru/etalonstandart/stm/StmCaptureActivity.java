@@ -30,11 +30,13 @@ public class StmCaptureActivity extends Activity implements DecoratedBarcodeView
     protected void onCreate(Bundle savedInstanceState) {
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         super.onCreate(savedInstanceState);
-        simMode = getIntent() != null && getIntent().getBooleanExtra(Intents.Scan.SCAN_TYPE, false);
+        simMode = getIntent() != null && "sim".equals(getIntent().getStringExtra("stm_sim_mode"));
         setContentView(R.layout.stm_capture);
         scannerView = findViewById(R.id.stm_barcode_scanner);
         scannerView.setTorchListener(this);
         scannerView.setStatusText(simMode ? "Наведите на широкий штрихкод SIM" : "Наведите на номер счётчика");
+        scannerView.getBarcodeView().setFramingRectSize(new com.journeyapps.barcodescanner.Size(
+            dp(simMode ? 300 : 250), dp(simMode ? 145 : 250)));
         ViewfinderView viewfinder = findViewById(R.id.zxing_viewfinder_view);
         if (viewfinder != null) {
             viewfinder.setMaskColor(Color.argb(175, 0, 0, 0));
@@ -58,6 +60,8 @@ public class StmCaptureActivity extends Activity implements DecoratedBarcodeView
         captureManager.initializeFromIntent(getIntent(), savedInstanceState);
         captureManager.decode();
     }
+
+    private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
     private boolean applyAdditionalZoom() {
         try {
