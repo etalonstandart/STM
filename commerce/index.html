@@ -2986,13 +2986,15 @@
     const flashButton = document.getElementById('scannerFlashBtn');
     scannerTorchEnabled = false;
     if (flashButton) {
-      flashButton.style.display = 'none';
+      flashButton.style.display = 'flex';
+      flashButton.style.alignItems = 'center';
+      flashButton.style.justifyContent = 'center';
       flashButton.classList.remove('is-on');
       flashButton.setAttribute('aria-label', 'Включить фонарик');
     }
     if (!html5QrCode || !html5QrCode.isScanning) return;
 
-    const TARGET_CAMERA_ZOOM = 3;
+    const TARGET_CAMERA_ZOOM = 2;
     let cameraCapabilities;
 
     // Use html5-qrcode's own running-camera API instead of reaching into
@@ -3032,14 +3034,14 @@
           const settings = html5QrCode.getRunningTrackSettings() || {};
           const actualZoom = Number.isFinite(settings.zoom) ? settings.zoom : null;
           if (actualZoom !== null && actualZoom >= TARGET_CAMERA_ZOOM - 0.05) {
-            showToast('Увеличение камеры установлено: 3×');
+            showToast('Увеличение камеры установлено: 2×');
           } else if (actualZoom !== null) {
-            showToast('Камера сообщила фактическое увеличение ' + actualZoom + '× вместо 3×.');
+            showToast('Камера сообщила фактическое увеличение ' + actualZoom + '× вместо 2×.');
           } else {
-            showToast('Команда 3× выполнена, но камера не сообщает фактический зум.');
+            showToast('Команда 2× выполнена, но камера не сообщает фактический зум.');
           }
         } catch (error) {
-          showToast('Не удалось применить увеличение 3× на этой камере.');
+          showToast('Не удалось применить увеличение 2× на этой камере.');
         }
       }
     }
@@ -3061,7 +3063,7 @@
     try {
       const capabilities = html5QrCode.getRunningTrackCapabilities() || {};
       if (!capabilities.torch) {
-        if (button) button.style.display = 'none';
+        showToast('Камера не предоставляет управление фонариком через WebView.');
         return;
       }
       const nextState = !scannerTorchEnabled;
@@ -3072,7 +3074,6 @@
         button.setAttribute('aria-label', nextState ? 'Выключить фонарик' : 'Включить фонарик');
       }
     } catch (error) {
-      if (button) button.style.display = 'none';
       showToast('Фонарик недоступен на этой камере.');
     }
   }
