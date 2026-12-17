@@ -57,7 +57,7 @@ public class MainActivity extends android.app.Activity {
     private static final int REQUEST_INITIAL_PERMISSIONS = 4104;
     private static final int REQUEST_NATIVE_ZXING = 4105;
     private String nativeScanMode = "serial";
-    private boolean pendingNativeScanAfterPermission = false;
+    private boolean pendingNativeScanAfterPermission = false;\n    private String pendingNativeScanResult = null;
     private static final int MAX_MAIN_FRAME_RETRIES = 4;
     private static final long[] RETRY_DELAYS_MS = {1200L, 2500L, 5000L, 9000L};
 
@@ -488,11 +488,19 @@ public class MainActivity extends android.app.Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_NATIVE_ZXING) {
-            com.google.zxing.integration.android.IntentResult scanResult = com.google.zxing.integration.android.IntentIntegrator.parseActivityResult(resultCode, data);
-            if (scanResult != null) {
-                returnNativeScanToWeb(scanResult.getContents(), scanResult.getContents() == null);
-                return;
+            String scannedText = null;
+            if (resultCode == RESULT_OK && data != null) {
+                com.google.zxing.integration.android.IntentResult scanResult =
+                    com.google.zxing.integration.android.IntentIntegrator.parseActivityResult(resultCode, data);
+                if (scanResult != null) scannedText = scanResult.getContents();
+                if (scannedText == null) {
+                    scannedText = data.getStringExtra(com.google.zxing.client.android.Intents.Scan.RESULT);
+                }
             }
+            // Keep the result until the WebView has resumed; evaluating JS while the
+            // capture Activity is still transitioning can silently lose the callback.
+            pendingNativeScanResult = createNativeScanPayload(scannedText, scannedText == null);
+            return;
         }
         if (requestCode == REQUEST_FILE_CHOOSER && filePathCallback != null) {
             Uri[] results = null;
@@ -549,15 +557,43 @@ public class MainActivity extends android.app.Activity {
         launchNativeZXingScan();
     }
 
-    private void returnNativeScanToWeb(String contents, boolean cancelled) {
+    private String createNativeScanPayload(String contents, boolean cancelled) {
         try {
             JSONObject result = new JSONObject();
             result.put("mode", nativeScanMode);
             result.put("text", contents == null ? "" : contents);
             result.put("cancelled", cancelled);
-            String payload = result.toString();
-            webView.evaluateJavascript("window.onNativeBarcodeScanResult && window.onNativeBarcodeScanResult(" + JSONObject.quote(payload) + ");", null);
-        } catch (Exception ignored) {}
+            return result.toString();
+        } catch (Exception ignored) {
+            return "{\\"mode\\":\\"serial\\",\\"text\\":\\"\\",\\"cancelled\\":true}";
+        }
+    }
+
+    private void returnNativeScanToWeb(String contents, boolean cancelled) {
+        pendingNativeScanResult = createNativeScanPayload(contents, cancelled);
+        deliverPendingNativeScanResult();
+    }
+
+    private void deliverPendingNativeScanResult() {
+        if (webView == null || pendingNativeScanResult == null || isFinishing() || isDestroyed()) return;
+        final String payload = pendingNativeScanResult;
+        pendingNativeScanResult = null;
+        webView.post(() -> {
+            if (webView == null || isFinishing() || isDestroyed()) {
+                pendingNativeScanResult = payload;
+                return;
+            }
+            webView.evaluateJavascript(
+                "if (typeof window.onNativeBarcodeScanResult === 'function') { window.onNativeBarcodeScanResult(" + payload + "); }",
+                value -> {
+                    if (value == null || "null".equals(value)) {
+                        // Callback may not be ready yet if the remote PWA was reloaded.
+                        pendingNativeScanResult = payload;
+                        mainHandler.postDelayed(this::deliverPendingNativeScanResult, 350L);
+                    }
+                }
+            );
+        });
     }
 
     private void handleBackAction() {
