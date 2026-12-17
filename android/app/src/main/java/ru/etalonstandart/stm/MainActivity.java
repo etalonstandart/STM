@@ -534,7 +534,9 @@ public class MainActivity extends android.app.Activity {
             integrator.addExtra("stm_sim_mode", "sim".equals(nativeScanMode) ? "sim" : "serial");
             integrator.setRequestCode(REQUEST_NATIVE_ZXING);
             integrator.setDesiredBarcodeFormats(
-                com.google.zxing.integration.android.IntentIntegrator.ONE_D_CODE_TYPES);
+                "sim".equals(nativeScanMode)
+                    ? com.google.zxing.integration.android.IntentIntegrator.ONE_D_CODE_TYPES
+                    : com.google.zxing.integration.android.IntentIntegrator.TWO_D_CODE_TYPES);
             integrator.setPrompt("STM • " + ("sim".equals(nativeScanMode)
                 ? "Сканирование SIM-карты" : "Сканирование номера счётчика"));
             integrator.setCameraId(0);
