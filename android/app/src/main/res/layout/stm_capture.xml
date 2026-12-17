@@ -23,5 +23,5 @@
         android:background="@drawable/stm_torch_off"
         android:elevation="4dp"
         android:stateListAnimator="@null"
-        android:allCaps="false" />
+        android:textAllCaps="false" />
 </FrameLayout>
