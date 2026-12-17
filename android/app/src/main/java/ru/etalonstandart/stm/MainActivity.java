@@ -533,15 +533,15 @@ public class MainActivity extends android.app.Activity {
             integrator.setCaptureActivity(StmCaptureActivity.class);
             integrator.addExtra("stm_sim_mode", "sim".equals(nativeScanMode) ? "sim" : "serial");
             integrator.setRequestCode(REQUEST_NATIVE_ZXING);
-            integrator.setDesiredBarcodeFormats(
-                "sim".equals(nativeScanMode)
-                    ? com.google.zxing.integration.android.IntentIntegrator.ONE_D_CODE_TYPES
-                    : new String[] {
-                        com.google.zxing.integration.android.IntentIntegrator.DATA_MATRIX,
-                        com.google.zxing.integration.android.IntentIntegrator.QR_CODE,
-                        com.google.zxing.integration.android.IntentIntegrator.AZTEC,
-                        com.google.zxing.integration.android.IntentIntegrator.PDF_417
-                    });
+            if ("sim".equals(nativeScanMode)) {
+                integrator.setDesiredBarcodeFormats(
+                    com.google.zxing.integration.android.IntentIntegrator.ONE_D_CODE_TYPES);
+            } else {
+                integrator.setDesiredBarcodeFormats(
+                    com.google.zxing.integration.android.IntentIntegrator.DATA_MATRIX,
+                    com.google.zxing.integration.android.IntentIntegrator.QR_CODE,
+                    com.google.zxing.integration.android.IntentIntegrator.PDF_417);
+            }
             integrator.setPrompt("STM • " + ("sim".equals(nativeScanMode)
                 ? "Сканирование SIM-карты" : "Сканирование номера счётчика"));
             integrator.setCameraId(0);
