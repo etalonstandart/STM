@@ -480,7 +480,7 @@ public class MainActivity extends android.app.Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_NATIVE_ZXING) {
-            com.google.zxing.integration.android.IntentIntegratorResult scanResult = com.google.zxing.integration.android.IntentIntegrator.parseActivityResult(resultCode, data);
+            com.google.zxing.integration.android.IntentResult scanResult = com.google.zxing.integration.android.IntentIntegrator.parseActivityResult(resultCode, data);
             if (scanResult != null) {
                 returnNativeScanToWeb(scanResult.getContents(), scanResult.getContents() == null);
                 return;
