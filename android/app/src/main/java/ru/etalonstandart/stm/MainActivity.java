@@ -626,6 +626,7 @@ public class MainActivity extends android.app.Activity {
         super.onResume();
         if (webView != null) {
             webView.onResume();
+            deliverPendingNativeScanResult();
             if (!pageCommitted && mainFrameRetryCount < MAX_MAIN_FRAME_RETRIES) scheduleMainPageRetry();
         }
     }
