@@ -501,6 +501,8 @@ public class MainActivity extends android.app.Activity {
             // Keep the result until the WebView has resumed; evaluating JS while the
             // capture Activity is still transitioning can silently lose the callback.
             pendingNativeScanResult = createNativeScanPayload(scannedText, scannedText == null);
+            // onActivityResult can arrive after onResume on some Android builds; retry once the WebView settles.
+            mainHandler.postDelayed(this::deliverPendingNativeScanResult, 300L);
             return;
         }
         if (requestCode == REQUEST_FILE_CHOOSER && filePathCallback != null) {
