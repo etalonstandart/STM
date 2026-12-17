@@ -27,6 +27,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Report source revision
+        run: echo "Building STM Android branch at $GITHUB_SHA"
+
       - name: Bundle branch-local browser app into Android assets
         shell: bash
         run: |
