@@ -517,7 +517,7 @@ public class MainActivity extends android.app.Activity {
         try {
             com.google.zxing.integration.android.IntentIntegrator integrator = new com.google.zxing.integration.android.IntentIntegrator(this);
             integrator.setRequestCode(REQUEST_NATIVE_ZXING);
-            integrator.setDesiredBarcodeFormats("sim".equals(nativeScanMode)\n                ? com.google.zxing.integration.android.IntentIntegrator.ONE_D_CODE_TYPES\n                : com.google.zxing.integration.android.IntentIntegrator.ONE_D_CODE_TYPES);
+            integrator.setDesiredBarcodeFormats(com.google.zxing.integration.android.IntentIntegrator.ONE_D_CODE_TYPES);
             integrator.setPrompt("STM • " + ("sim".equals(nativeScanMode) ? "Сканирование SIM-карты" : "Сканирование номера счётчика"));
             integrator.setCameraId(0);
             integrator.setBeepEnabled(false);
