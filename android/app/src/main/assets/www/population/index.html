@@ -2827,6 +2827,21 @@
     modal.style.display = 'none';
   }
   let scannerTorchEnabled = false;
+  let nativeScanCallback = null;
+
+  // Android APK: use the native ZXing scanner through the JavaScript bridge.
+  // Browser/PWA continues using html5-qrcode below.
+  window.onNativeBarcodeScanResult = function (payload) {
+    let result;
+    try { result = typeof payload === 'string' ? JSON.parse(payload) : payload; }
+    catch (_) { result = null; }
+    const callback = nativeScanCallback;
+    nativeScanCallback = null;
+    scannerBusy = false;
+    if (result && !result.cancelled && result.text && typeof callback === 'function') {
+      callback(String(result.text).trim());
+    }
+  };
 
   async function configureScannerCamera() {
     const flashButton = document.getElementById('scannerFlashBtn');
@@ -2931,6 +2946,22 @@
 
   async function startBarcodeScan(onSuccess, scanMode = 'serial') {
     if (scannerBusy) return;
+
+    // In the installed Android app, invoke the native ZXing camera scanner.
+    // It provides native camera autofocus and torch controls; the web scanner
+    // remains the fallback for ordinary browser/PWA sessions.
+    if (window.AndroidBridge && typeof window.AndroidBridge.scanBarcode === 'function') {
+      scannerBusy = true;
+      nativeScanCallback = onSuccess;
+      try {
+        window.AndroidBridge.scanBarcode(scanMode === 'sim' ? 'sim' : 'serial');
+      } catch (error) {
+        nativeScanCallback = null;
+        scannerBusy = false;
+        showToast('Не удалось запустить нативный сканер.');
+      }
+      return;
+    }
     if (typeof Html5Qrcode === 'undefined') {
       showToast('Библиотека сканера не найдена локально.'); return;
     }
