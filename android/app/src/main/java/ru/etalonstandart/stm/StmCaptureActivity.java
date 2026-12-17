@@ -79,11 +79,18 @@ public class StmCaptureActivity extends Activity implements DecoratedBarcodeView
             if (camera == null) return false;
             android.hardware.Camera.Parameters params = camera.getParameters();
             if (!params.isZoomSupported()) return false;
-            int max = params.getMaxZoom();
-            int current = params.getZoom();
-            if (max <= current) return false;
-            int step = Math.max(1, Math.round(max * 0.10f));
-            params.setZoom(Math.min(max, current + step));
+            java.util.List<Integer> ratios = params.getZoomRatios();
+            int currentIndex = params.getZoom();
+            if (ratios == null || ratios.isEmpty() || currentIndex < 0 || currentIndex >= ratios.size()) return false;
+            int currentRatio = ratios.get(currentIndex);
+            int targetRatio = currentRatio + 50; // Add a true 0.5x zoom ratio to the camera already in use.
+            int targetIndex = currentIndex;
+            for (int i = currentIndex + 1; i < ratios.size(); i++) {
+                if (ratios.get(i) >= targetRatio) { targetIndex = i; break; }
+                targetIndex = i;
+            }
+            if (targetIndex == currentIndex) return false;
+            params.setZoom(targetIndex);
             camera.setParameters(params);
             return true;
         } catch (Exception ignored) {
