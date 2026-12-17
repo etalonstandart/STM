@@ -9,8 +9,7 @@
         android:id="@+id/stm_barcode_scanner"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        app:zxing_scanner_layout="@layout/stm_barcode_view"
-        app:zxing_status_view="@id/zxing_status_view" />
+        app:zxing_scanner_layout="@layout/stm_barcode_view" />
 
     <LinearLayout
         android:layout_width="match_parent"
