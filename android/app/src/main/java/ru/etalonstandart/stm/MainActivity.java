@@ -57,7 +57,8 @@ public class MainActivity extends android.app.Activity {
     private static final int REQUEST_INITIAL_PERMISSIONS = 4104;
     private static final int REQUEST_NATIVE_ZXING = 4105;
     private String nativeScanMode = "serial";
-    private boolean pendingNativeScanAfterPermission = false;\n    private String pendingNativeScanResult = null;
+    private boolean pendingNativeScanAfterPermission = false;
+    private String pendingNativeScanResult = null;
     private static final int MAX_MAIN_FRAME_RETRIES = 4;
     private static final long[] RETRY_DELAYS_MS = {1200L, 2500L, 5000L, 9000L};
 
