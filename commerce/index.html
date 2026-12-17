@@ -3095,17 +3095,6 @@
 
   document.getElementById('scannerFlashBtn').addEventListener('click', toggleScannerTorch);
 
-  window.onNativeBarcodeScanResult = function(rawResult) {
-    let result;
-    try { result = JSON.parse(rawResult || '{}'); } catch (_) { result = {}; }
-    scannerBusy = false;
-    const modal = document.getElementById('scannerModal');
-    if (modal) modal.style.display = 'none';
-    const callback = window.__stmNativeScanSuccess;
-    window.__stmNativeScanSuccess = null;
-    if (!result.cancelled && result.text && typeof callback === 'function') callback(result.text);
-  };
-
   async function startBarcodeScan(onSuccess, scanMode = 'serial') {
     if (scannerBusy) return;
 
@@ -3122,17 +3111,6 @@
         scannerBusy = false;
         showToast('Не удалось запустить нативный сканер.');
       }
-      return;
-    }
-    if (window.AndroidBridge && typeof window.AndroidBridge.scanBarcode === 'function') {
-      scannerBusy = true;
-      window.__stmNativeScanSuccess = onSuccess;
-      const tip = document.querySelector('#scannerModal .scanner-tip');
-      if (tip) tip.innerHTML = scanMode === 'sim'
-        ? 'Сканируйте штрихкод SIM-карты нативным ZXing-сканером.'
-        : 'Сканируйте заводской номер счётчика нативным ZXing-сканером.';
-      document.getElementById('scannerModal').style.display = 'flex';
-      window.AndroidBridge.scanBarcode(scanMode);
       return;
     }
     if (typeof Html5Qrcode === 'undefined') {
