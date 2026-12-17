@@ -567,7 +567,7 @@ public class MainActivity extends android.app.Activity {
             result.put("cancelled", cancelled);
             return result.toString();
         } catch (Exception ignored) {
-            return "{\\"mode\\":\\"serial\\",\\"text\\":\\"\\",\\"cancelled\\":true}";
+            return "{\\\"mode\\\":\\\"serial\\\",\\\"text\\\":\\\"\\\",\\\"cancelled\\\":true}";
         }
     }
 
@@ -588,7 +588,7 @@ public class MainActivity extends android.app.Activity {
             webView.evaluateJavascript(
                 "(function(){ if (typeof window.onNativeBarcodeScanResult === 'function') { window.onNativeBarcodeScanResult(" + payload + "); return true; } return false; })()",
                 value -> {
-                    if (value == null || "null".equals(value)) {
+                    if (value == null || "null".equals(value) || "false".equals(value)) {
                         // Callback may not be ready yet if the remote PWA was reloaded.
                         pendingNativeScanResult = payload;
                         mainHandler.postDelayed(this::deliverPendingNativeScanResult, 350L);
