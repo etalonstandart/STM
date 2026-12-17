@@ -2838,6 +2838,12 @@
     const callback = nativeScanCallback;
     nativeScanCallback = null;
     scannerBusy = false;
+    // Clear stale web scanner state after native scanner Activity returns.
+    html5QrCode = null;
+    const modal = document.getElementById('scannerModal');
+    if (modal) modal.style.display = 'none';
+    const reader = document.getElementById('reader');
+    if (reader) reader.innerHTML = '';
     if (result && !result.cancelled && result.text && typeof callback === 'function') {
       callback(String(result.text).trim());
     }
