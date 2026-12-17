@@ -528,6 +528,7 @@ public class MainActivity extends android.app.Activity {
             com.google.zxing.integration.android.IntentIntegrator integrator =
                 new com.google.zxing.integration.android.IntentIntegrator(this);
             integrator.setCaptureActivity(StmCaptureActivity.class);
+            integrator.addExtra("stm_sim_mode", "sim".equals(nativeScanMode) ? "sim" : "serial");
             integrator.setRequestCode(REQUEST_NATIVE_ZXING);
             integrator.setDesiredBarcodeFormats(
                 com.google.zxing.integration.android.IntentIntegrator.ONE_D_CODE_TYPES);
@@ -584,7 +585,7 @@ public class MainActivity extends android.app.Activity {
                 return;
             }
             webView.evaluateJavascript(
-                "if (typeof window.onNativeBarcodeScanResult === 'function') { window.onNativeBarcodeScanResult(" + payload + "); }",
+                "(function(){ if (typeof window.onNativeBarcodeScanResult === 'function') { window.onNativeBarcodeScanResult(" + payload + "); return true; } return false; })()",
                 value -> {
                     if (value == null || "null".equals(value)) {
                         // Callback may not be ready yet if the remote PWA was reloaded.
