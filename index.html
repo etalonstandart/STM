@@ -210,6 +210,15 @@
         return document.getElementById(MODES[mode].frameId);
       }
 
+      // Forward native ZXing results into the active PWA iframe (where field callbacks live).
+      window.onNativeBarcodeScanResult = function(payload) {
+        const frame = frameFor(activeMode);
+        if (!frame || !frame.contentWindow ||
+            typeof frame.contentWindow.onNativeBarcodeScanResult !== 'function') return false;
+        frame.contentWindow.onNativeBarcodeScanResult(payload);
+        return true;
+      };
+
       // Native Android system-back gesture is routed to the currently visible module.
       window.stmHandleAndroidBack = function() {
         const frame = frameFor(activeMode);
