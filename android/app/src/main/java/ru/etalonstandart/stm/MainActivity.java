@@ -162,7 +162,11 @@ public class MainActivity extends android.app.Activity {
                 super.onReceivedError(view, request, error);
                 if (request != null && request.isForMainFrame()) {
                     pageCommitted = false;
-                    scheduleMainPageRetry();
+                    if (!usingLocalFallback) {
+                        loadBundledFallback();
+                    } else {
+                        scheduleMainPageRetry();
+                    }
                 }
             }
 
@@ -173,7 +177,11 @@ public class MainActivity extends android.app.Activity {
                 if (error != null && error.getUrl() != null
                         && error.getUrl().startsWith("https://etalonstandart.github.io/")) {
                     pageCommitted = false;
-                    scheduleMainPageRetry();
+                    if (!usingLocalFallback) {
+                        loadBundledFallback();
+                    } else {
+                        scheduleMainPageRetry();
+                    }
                 }
             }
         });
@@ -284,6 +292,12 @@ public class MainActivity extends android.app.Activity {
         }
     }
 
+    // Load the hosted web app first so HTML/CSS/JS updates can reach installed APKs
+    // without reinstalling. Bundled assets remain a safe offline fallback.
+    private static final String REMOTE_WEB_APP_URL = "https://etalonstandart.github.io/STM/";
+    private boolean remotePageAttempted = false;
+    private boolean usingLocalFallback = false;
+
     // Initial permissions are intentionally requested only after the first page commit.
     private void loadMainPage(boolean bypassCache) {
         if (webView == null || isFinishing() || isDestroyed()) return;
@@ -292,6 +306,23 @@ public class MainActivity extends android.app.Activity {
         } else {
             webView.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
         }
+        if (!remotePageAttempted) {
+            remotePageAttempted = true;
+            usingLocalFallback = false;
+            webView.loadUrl(REMOTE_WEB_APP_URL + "?stm_webview=1");
+        } else if (usingLocalFallback) {
+            webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html");
+        } else {
+            webView.loadUrl(REMOTE_WEB_APP_URL + "?stm_webview=1&refresh=" + System.currentTimeMillis());
+        }
+    }
+
+    private void loadBundledFallback() {
+        if (webView == null || isFinishing() || isDestroyed()) return;
+        usingLocalFallback = true;
+        pageCommitted = false;
+        mainFrameRetryCount = 0;
+        webView.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
         webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html");
     }
 
