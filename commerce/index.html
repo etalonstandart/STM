@@ -348,43 +348,38 @@
 </style>
 <style id="stm-header-mode-switch">
   .stm-title-header {
-    display:flex;
-    align-items:center;
-    gap:8px;
     position:relative;
     width:100%;
     margin:0 0 16px;
+    display:flex;
+    justify-content:center;
+    align-items:center;
   }
-  .stm-title-header h1 {
-    flex:1 1 auto;
-    min-width:0;
+  .stm-title-trigger {
+    display:block;
+    width:100% !important;
+    min-height:38px;
     margin:0 !important;
-    text-align:center;
-    font-size:1.45rem;
-    line-height:1.2;
-  }
-  .stm-mode-control { position:relative; flex:0 0 auto; z-index:40; }
-  #stmModeTrigger {
-    width:auto !important;
-    min-width:72px;
-    min-height:34px;
-    margin:0 !important;
-    padding:7px 9px !important;
-    border-radius:999px !important;
-    border:1px solid var(--stm-border) !important;
-    background:var(--stm-pale) !important;
+    padding:2px 42px !important;
+    border:0 !important;
+    border-radius:8px !important;
+    background:transparent !important;
     color:var(--stm-dark) !important;
     box-shadow:none !important;
-    font-size:12px !important;
-    line-height:1.1 !important;
-    font-weight:650 !important;
-    white-space:nowrap;
+    font-family:inherit !important;
+    font-size:1.45rem !important;
+    line-height:1.2 !important;
+    font-weight:750 !important;
+    text-align:center !important;
     touch-action:manipulation;
+    cursor:pointer;
   }
+  .stm-title-trigger:active { opacity:.72; }
   #stmModeMenu {
     position:absolute;
     top:calc(100% + 7px);
-    right:0;
+    left:50%;
+    transform:translateX(-50%);
     z-index:8000;
     width: min(210px, calc(100vw - 54px));
     padding:6px;
@@ -458,12 +453,9 @@
   <div id="formScreen">
     <div class="card">
       <div class="stm-title-header">
-        <h1>Коммерция</h1>
-        <div class="stm-mode-control">
-          <button type="button" id="stmModeTrigger" aria-haspopup="menu" aria-expanded="false">⇄ Режим</button>
-          <div id="stmModeMenu" role="menu" aria-label="Переключение режима" hidden>
-            <button type="button" class="stm-mode-choice" role="menuitem" data-stm-mode-target="population">Перейти в Население</button>
-          </div>
+        <button type="button" class="stm-title-trigger" id="stmModeTrigger" aria-haspopup="menu" aria-expanded="false" aria-label="Нажмите, чтобы переключить режим">Коммерция</button>
+        <div id="stmModeMenu" role="menu" aria-label="Переключение режима" hidden>
+          <button type="button" class="stm-mode-choice" role="menuitem" data-stm-mode-target="population">Перейти в Население</button>
         </div>
       </div>
       
