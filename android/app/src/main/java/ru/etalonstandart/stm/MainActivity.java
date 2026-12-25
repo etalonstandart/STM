@@ -299,20 +299,17 @@ public class MainActivity extends android.app.Activity {
     private boolean remotePageAttempted = false;
     private boolean usingLocalFallback = false;
 
+    // Загружаем интерфейс из APK. raw.githubusercontent.com отдаёт HTML как
+    // текстовый файл (text/plain), из-за чего WebView показывает исходный код
+    // вместо приложения. До реализации корректного обновления через загрузку
+    // и проверку пакета удалённую загрузку не используем.
     private void loadMainPage(boolean bypassCache) {
         if (webView == null || isFinishing() || isDestroyed()) return;
         webView.getSettings().setCacheMode(
             bypassCache ? WebSettings.LOAD_NO_CACHE : WebSettings.LOAD_DEFAULT
         );
-        if (!remotePageAttempted) {
-            remotePageAttempted = true;
-            usingLocalFallback = false;
-            webView.loadUrl(ANDROID_BRANCH_WEB_URL + "?stm_android=1");
-        } else if (usingLocalFallback) {
-            webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html");
-        } else {
-            webView.loadUrl(ANDROID_BRANCH_WEB_URL + "?stm_android=1&refresh=" + System.currentTimeMillis());
-        }
+        usingLocalFallback = true;
+        webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html");
     }
 
     private void loadBundledFallback() {
