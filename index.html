@@ -229,6 +229,30 @@
         return false;
       };
 
+      // Android predictive/back swipe also needs to close app-shell overlays.
+      window.stmHandleShellBack = function() {
+        const visible = element => element && !element.hidden &&
+          window.getComputedStyle(element).display !== 'none' &&
+          window.getComputedStyle(element).visibility !== 'hidden';
+        const overlaySelectors = [
+          '#statusNotice', '#modeSwitchModal', '#switchConfirmModal',
+          '.stm-modal', '[role="dialog"]'
+        ];
+        for (const selector of overlaySelectors) {
+          const nodes = Array.from(document.querySelectorAll(selector));
+          const overlay = nodes.reverse().find(visible);
+          if (!overlay) continue;
+          const close = overlay.querySelector('[data-close], .close, .modal-close, button[aria-label="Закрыть"]');
+          if (close) close.click();
+          else {
+            overlay.hidden = true;
+            overlay.style.display = 'none';
+          }
+          return true;
+        }
+        return window.stmHandleAndroidBack() === true;
+      };
+
       function showNotice(message, duration) {
         statusNotice.textContent = message;
         statusNotice.hidden = false;
