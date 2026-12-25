@@ -2273,12 +2273,20 @@
   sigCanvas.addEventListener('touchcancel', stopSig, { passive: false });
 
   document.getElementById('openSignatureBtn').addEventListener('click', () => {
-    document.getElementById('signatureModal').style.display = 'flex';
+    const modal = document.getElementById('signatureModal');
+    modal.hidden = false;
+    modal.classList.remove('hidden');
+    modal.style.removeProperty('visibility');
+    modal.style.removeProperty('opacity');
+    modal.style.display = 'flex';
     setTimeout(initSignatureCanvas, 50);
   });
 
   document.getElementById('closeSignatureModalBtn').addEventListener('click', () => {
-    document.getElementById('signatureModal').style.display = 'none';
+    const modal = document.getElementById('signatureModal');
+    modal.style.display = 'none';
+    modal.classList.remove('hidden');
+    modal.hidden = false;
   });
 
   document.getElementById('clearSignatureBtn').addEventListener('click', () => { 
@@ -5811,7 +5819,15 @@
 
     // Close top-most transient UI first; leave report draft intact.
     if (closeByButton(['#scannerModal'])) { if (typeof stopWebScanner === 'function') stopWebScanner(); return true; }
-    if (closeByButton(['#signatureModal'])) return true;
+    const signatureModal = document.getElementById('signatureModal');
+    if (signatureModal && signatureModal.style.display === 'flex') {
+      const signatureClose = document.getElementById('closeSignatureModalBtn');
+      if (signatureClose) signatureClose.click();
+      else signatureModal.style.display = 'none';
+      signatureModal.classList.remove('hidden');
+      signatureModal.hidden = false;
+      return true;
+    }
     if (closeByButton(['#lightboxModal', '#imageLightbox', '.lightbox-modal'])) {
       if (typeof closeLightbox === 'function') closeLightbox();
       return true;
