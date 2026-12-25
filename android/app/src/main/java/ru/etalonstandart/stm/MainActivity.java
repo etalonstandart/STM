@@ -799,12 +799,18 @@ public class MainActivity extends android.app.Activity {
                 + "return false;"
                 + "})()",
             value -> {
+                // Android edge-swipe / system Back must never destroy the STM
+                // Activity just because a page-level handler did not respond.
+                // Let the web app close its modal or navigate internally; only
+                // traverse WebView history when there is a real previous page.
                 if ("true".equals(value)) return;
                 if (webView != null && webView.canGoBack()) {
                     webView.goBack();
-                } else {
-                    finish();
+                    return;
                 }
+                // Stay on the current page. Calling finish() here was causing
+                // Android to return to the launcher and lose active UI state
+                // (including the signature modal's ability to reopen).
             }
         );
     }
