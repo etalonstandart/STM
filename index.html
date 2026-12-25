@@ -355,7 +355,13 @@
       applyModeAppearance(activeMode);
       setupFirebaseAuth().catch(error => {
         console.error('STM: Firebase Authentication не запустилась:', error);
-        loginError.textContent = 'Не удалось подключиться к сервису входа. Проверьте интернет и обновите страницу.';
+        // Never leave the initial page blank: make the login/error panel visible
+        // even when Firebase SDK cannot be downloaded (for example, offline).
+        moduleStage.hidden = true;
+        loginScreen.hidden = false;
+        loginError.textContent = 'Сервис авторизации недоступен. Проверьте соединение. Локальные данные не удалены; повторите попытку позже.';
+        loginSubmit.disabled = true;
+        loginSubmit.textContent = 'Авторизация недоступна';
       });
 
       async function applyPendingUpdate() {

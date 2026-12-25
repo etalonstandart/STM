@@ -66,6 +66,7 @@ public class MainActivity extends android.app.Activity {
 
     private WebView webView;
     private WebViewAssetLoader webViewAssetLoader;
+    private volatile boolean forceBundledAssets = false;
     private ValueCallback<Uri[]> filePathCallback;
     private Uri pendingCameraUri;
     private File pendingCameraFile;
@@ -465,6 +466,9 @@ public class MainActivity extends android.app.Activity {
     private void loadBundledFallback() {
         if (webView == null || isFinishing() || isDestroyed()) return;
         usingLocalFallback = true;
+        // Bypass downloaded web files; reloading the same appassets URL otherwise
+        // still serves a corrupt override instead of the safe APK copy.
+        forceBundledAssets = true;
         pageCommitted = false;
         mainFrameRetryCount = 0;
         webView.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
