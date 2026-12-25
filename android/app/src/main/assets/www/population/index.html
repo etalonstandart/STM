@@ -2216,12 +2216,20 @@
   sigCanvas.addEventListener('touchcancel', stopSig, { passive: false });
 
   document.getElementById('openSignatureBtn').addEventListener('click', () => {
-    document.getElementById('signatureModal').style.display = 'flex';
+    const modal = document.getElementById('signatureModal');
+    modal.hidden = false;
+    modal.classList.remove('hidden');
+    modal.style.removeProperty('visibility');
+    modal.style.removeProperty('opacity');
+    modal.style.display = 'flex';
     setTimeout(initSignatureCanvas, 50);
   });
 
   document.getElementById('closeSignatureModalBtn').addEventListener('click', () => {
-    document.getElementById('signatureModal').style.display = 'none';
+    const modal = document.getElementById('signatureModal');
+    modal.style.display = 'none';
+    modal.classList.remove('hidden');
+    modal.hidden = false;
   });
 
   document.getElementById('clearSignatureBtn').addEventListener('click', () => { 
@@ -5617,9 +5625,12 @@
     const scanner = document.getElementById('scannerModal');
     if (isVisible(scanner)) { stopWebScanner(); return true; }
     const signature = document.getElementById('signatureModal');
-    if (isVisible(signature)) {
+    if (signature && signature.style.display === 'flex') {
       const close = document.getElementById('closeSignatureModalBtn');
       if (close) close.click();
+      else signature.style.display = 'none';
+      signature.classList.remove('hidden');
+      signature.hidden = false;
       return true;
     }
     const checklist = document.getElementById('checklistScreen');
