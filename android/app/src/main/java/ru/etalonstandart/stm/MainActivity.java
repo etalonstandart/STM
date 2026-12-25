@@ -44,6 +44,8 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -111,8 +113,22 @@ public class MainActivity extends android.app.Activity {
         cookies.setAcceptThirdPartyCookies(webView, true);
 
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
+        final File webOverrideRoot = new File(getFilesDir(), "stm-web");
+        final WebViewAssetLoader.AssetsPathHandler bundledAssets =
+            new WebViewAssetLoader.AssetsPathHandler(this);
         webViewAssetLoader = new WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/assets/", path -> {
+                try {
+                    File candidate = new File(webOverrideRoot, path).getCanonicalFile();
+                    String root = webOverrideRoot.getCanonicalPath() + File.separator;
+                    if (candidate.getPath().startsWith(root) && candidate.isFile()) {
+                        String mime = getMimeType(candidate.getName());
+                        return new android.webkit.WebResourceResponse(
+                            mime, "UTF-8", new java.io.FileInputStream(candidate));
+                    }
+                } catch (Exception ignored) { }
+                return bundledAssets.handle(path);
+            })
             .build();
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -282,6 +298,10 @@ public class MainActivity extends android.app.Activity {
         });
 
         loadMainPage(false);
+        // Проверяем содержимое Android-ветки в фоне. Обновлённые файлы сохраняются
+        // локально и продолжают обслуживаться под тем же appassets-origin, поэтому
+        // IndexedDB и localStorage приложения не меняют origin.
+        startOnlineWebUpdateCheck();
 
         if (Build.VERSION.SDK_INT >= 33) {
             backInvokedCallback = this::handleBackAction;
@@ -299,10 +319,140 @@ public class MainActivity extends android.app.Activity {
     private boolean remotePageAttempted = false;
     private boolean usingLocalFallback = false;
 
-    // Загружаем интерфейс из APK. raw.githubusercontent.com отдаёт HTML как
-    // текстовый файл (text/plain), из-за чего WebView показывает исходный код
-    // вместо приложения. До реализации корректного обновления через загрузку
-    // и проверку пакета удалённую загрузку не используем.
+    private static String getMimeType(String fileName) {
+        String lower = fileName == null ? "" : fileName.toLowerCase(java.util.Locale.ROOT);
+        if (lower.endsWith(".html")) return "text/html";
+        if (lower.endsWith(".js")) return "application/javascript";
+        if (lower.endsWith(".json") || lower.endsWith(".webmanifest")) return "application/json";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".css")) return "text/css";
+        if (lower.endsWith(".woff2")) return "font/woff2";
+        return "application/octet-stream";
+    }
+
+    private void startOnlineWebUpdateCheck() {
+        Thread updater = new Thread(() -> {
+            try {
+                String api = "https://api.github.com/repos/etalonstandart/STM/commits/android-app-independent";
+                JSONObject commitInfo = new JSONObject(downloadText(api, 1024 * 1024));
+                String latestSha = commitInfo.optString("sha", "");
+                if (latestSha.length() < 7) return;
+
+                android.content.SharedPreferences prefs =
+                    getSharedPreferences("stm_web_updates", MODE_PRIVATE);
+                if (latestSha.equals(prefs.getString("installed_sha", ""))) return;
+
+                String base = "https://cdn.jsdelivr.net/gh/etalonstandart/STM@" + latestSha + "/";
+                String[] paths = {
+                    "index.html",
+                    "population/index.html",
+                    "commerce/index.html",
+                    "html5-qrcode.min.js",
+                    "manifest.json",
+                    "icon.png",
+                    "icon-180.png"
+                };
+
+                File root = new File(getFilesDir(), "stm-web");
+                File staging = new File(getFilesDir(), "stm-web-staging");
+                File previous = new File(getFilesDir(), "stm-web-previous");
+                deleteRecursively(staging);
+                if (!staging.mkdirs()) throw new IllegalStateException("Cannot create update staging directory");
+
+                for (String path : paths) {
+                    byte[] data = downloadBytes(base + path, 12 * 1024 * 1024);
+                    if (path.endsWith(".html")) {
+                        String prefix = new String(data, 0, Math.min(data.length, 256), java.nio.charset.StandardCharsets.UTF_8)
+                            .toLowerCase(java.util.Locale.ROOT);
+                        if (!prefix.contains("<!doctype html") && !prefix.contains("<html")) {
+                            throw new IllegalStateException("Invalid HTML update: " + path);
+                        }
+                    }
+                    File target = new File(staging, path);
+                    File parent = target.getParentFile();
+                    if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                        throw new IllegalStateException("Cannot create update directory");
+                    }
+                    try (FileOutputStream output = new FileOutputStream(target)) {
+                        output.write(data);
+                        output.getFD().sync();
+                    }
+                }
+
+                // Switch complete bundle only after all files have downloaded and passed validation.
+                deleteRecursively(previous);
+                boolean hadCurrent = root.exists();
+                if (hadCurrent && !root.renameTo(previous)) {
+                    throw new IllegalStateException("Cannot preserve previous web bundle");
+                }
+                if (!staging.renameTo(root)) {
+                    if (hadCurrent) previous.renameTo(root);
+                    throw new IllegalStateException("Cannot activate downloaded web bundle");
+                }
+                prefs.edit().putString("installed_sha", latestSha).apply();
+                deleteRecursively(previous);
+
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        Toast.makeText(MainActivity.this,
+                            "Обновление STM загружено. Новая версия откроется при следующем запуске.",
+                            Toast.LENGTH_LONG).show();
+                    }
+                });
+            } catch (Exception error) {
+                android.util.Log.w("STM", "Online web update skipped; bundled/current version remains active", error);
+            }
+        }, "STM-Web-Updater");
+        updater.setDaemon(true);
+        updater.start();
+    }
+
+    private static String downloadText(String address, int maxBytes) throws Exception {
+        return new String(downloadBytes(address, maxBytes), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static byte[] downloadBytes(String address, int maxBytes) throws Exception {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(address).openConnection();
+            connection.setConnectTimeout(12000);
+            connection.setReadTimeout(20000);
+            connection.setRequestProperty("User-Agent", "STM-Android-Updater/1.0");
+            connection.setRequestProperty("Accept", "*/*");
+            connection.setInstanceFollowRedirects(true);
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) throw new IllegalStateException("HTTP " + status + " for " + address);
+            try (InputStream input = new BufferedInputStream(connection.getInputStream());
+                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[16384];
+                int total = 0;
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    total += count;
+                    if (total > maxBytes) throw new IllegalStateException("Update file exceeds size limit");
+                    output.write(buffer, 0, count);
+                }
+                return output.toByteArray();
+            }
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private static void deleteRecursively(File file) {
+        if (file == null || !file.exists()) return;
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) deleteRecursively(child);
+        }
+        //noinspection ResultOfMethodCallIgnored
+        file.delete();
+    }
+
+    // Загружаем интерфейс из APK или из проверенного локального веб-пакета.
+    // raw.githubusercontent.com никогда не открывается в WebView напрямую.
     private void loadMainPage(boolean bypassCache) {
         if (webView == null || isFinishing() || isDestroyed()) return;
         webView.getSettings().setCacheMode(
