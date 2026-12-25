@@ -789,7 +789,11 @@ public class MainActivity extends android.app.Activity {
             return;
         }
         webView.evaluateJavascript(
-            "(function(){return typeof window.stmHandleAndroidBack === 'function' ? window.stmHandleAndroidBack() === true : false;})()",
+            "(function(){"
+                + "if(typeof window.stmHandleShellBack==='function' && window.stmHandleShellBack()===true)return true;"
+                + "if(typeof window.stmHandleAndroidBack==='function' && window.stmHandleAndroidBack()===true)return true;"
+                + "return false;"
+                + "})()",
             value -> {
                 if ("true".equals(value)) return;
                 if (webView != null && webView.canGoBack()) {
