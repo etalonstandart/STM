@@ -5827,7 +5827,9 @@
     const menu = document.getElementById('stmModeMenu');
     if (isVisible(menu)) { menu.hidden = true; return true; }
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    return false;
+    // Consume Android Back at the module root instead of letting MainActivity
+    // finish the WebView and close STM after dispatching Escape.
+    return true;
   };
 
   document.addEventListener('keydown', event => {
