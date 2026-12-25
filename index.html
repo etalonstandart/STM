@@ -250,7 +250,12 @@
           }
           return true;
         }
-        const frame = frameFor(activeMode);\n        const moduleWindow = frame && frame.contentWindow;\n        if (moduleWindow && typeof moduleWindow.stmHandleAndroidBack === 'function') {\n          return moduleWindow.stmHandleAndroidBack() === true;\n        }\n        return false;
+        const frame = frameFor(activeMode);
+        const moduleWindow = frame && frame.contentWindow;
+        if (moduleWindow && typeof moduleWindow.stmHandleAndroidBack === 'function') {
+          return moduleWindow.stmHandleAndroidBack() === true;
+        }
+        return false;
       };
 
       function showNotice(message, duration) {
