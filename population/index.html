@@ -5606,59 +5606,71 @@
   });
 
   window.stmHandleAndroidBack = function() {
-    const isVisible = element => {
-      if (!element) return false;
-      const style = window.getComputedStyle(element);
-      return style.display !== 'none' && style.visibility !== 'hidden' &&
-        style.opacity !== '0' && !element.hidden;
+    const visible = el => {
+      if (!el || el.hidden || el.classList.contains('hidden')) return false;
+      const s = getComputedStyle(el);
+      return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0';
     };
-    const closeByButton = selectors => {
-      for (const selector of selectors) {
-        const element = document.querySelector(selector);
-        if (isVisible(element)) {
-          const button = element.querySelector(
-            '[data-close], .close, .modal-close, .close-btn, button[aria-label="Закрыть"], button[title="Закрыть"]'
-          );
-          if (button) button.click();
-          else {
-            element.classList.add('hidden');
-            element.hidden = true;
-            element.style.display = 'none';
-          }
-          return true;
-        }
-      }
-      return false;
+    const hideSafely = el => {
+      el.hidden = false;
+      el.classList.remove('hidden');
+      el.style.display = 'none';
+      el.setAttribute('aria-hidden', 'true');
     };
-
-    // Close top-most transient UI first; leave report draft intact.
-    if (closeByButton(['#scannerModal'])) { if (typeof stopWebScanner === 'function') stopWebScanner(); return true; }
-    const signatureModal = document.getElementById('signatureModal');
-    if (signatureModal && signatureModal.style.display === 'flex') {
-      const signatureClose = document.getElementById('closeSignatureModalBtn');
-      if (signatureClose) signatureClose.click();
-      else signatureModal.style.display = 'none';
-      signatureModal.classList.remove('hidden');
-      signatureModal.hidden = false;
+    // 1) Close the top-most transient dialog/overlay. Prefer its real close action
+    // so cleanup (scanner/canvas/listeners) is run; fallback only changes visibility.
+    const overlaySelectors = [
+      '#scannerModal', '#signatureModal', '#lightboxModal', '#imageLightbox',
+      '#photoModal', '#materialsInputModal', '#inventoryHistoryModal',
+      '#postponedDeleteConfirmModal', '#modeSwitchModal', '#switchConfirmModal',
+      '.lightbox-modal', '.stm-modal', '[role="dialog"]', '.modal', '.overlay-modal'
+    ];
+    for (const selector of overlaySelectors) {
+      const nodes = [...document.querySelectorAll(selector)].reverse();
+      const el = nodes.find(visible);
+      if (!el) continue;
+      const close = el.querySelector(
+        '[data-close], .close, .modal-close, .close-btn, button[aria-label="Закрыть"], button[title="Закрыть"], #closeSignatureModalBtn, #modalClose'
+      );
+      if (close) close.click();
+      else hideSafely(el);
+      if (el.id === 'scannerModal' && typeof stopWebScanner === 'function') stopWebScanner();
+      if (el.id === 'lightboxModal' && typeof closeLightbox === 'function') closeLightbox();
       return true;
     }
-    if (closeByButton(['#lightboxModal', '#imageLightbox', '.lightbox-modal'])) {
-      if (typeof closeLightbox === 'function') closeLightbox();
+    // 2) Hide open app menus, dropdowns and popovers; reset their expanded triggers.
+    const menuSelectors = [
+      '#stmModeMenu', '[role="menu"]:not([hidden])', '.dropdown-menu',
+      '.dropdown-content', '.popover', '.select-dropdown', '.autocomplete-list',
+      '.context-menu', '.action-menu'
+    ];
+    for (const selector of menuSelectors) {
+      const el = [...document.querySelectorAll(selector)].reverse().find(visible);
+      if (!el) continue;
+      el.hidden = true;
+      el.setAttribute('aria-hidden', 'true');
+      const trigger = document.querySelector(
+        '[aria-controls="' + el.id + '"][aria-expanded="true"], [aria-expanded="true"]'
+      );
+      if (trigger) trigger.setAttribute('aria-expanded', 'false');
       return true;
     }
-    if (closeByButton(['#checklistScreen'])) {
-      const back = document.getElementById('goBackBtn');
-      if (back) back.click();
+    // 3) Close secondary screens using their existing navigation buttons.
+    const screenBackButtons = [
+      '#goBackBtn', '#backFromArchivesBtn', '#backFromInventoryBtn',
+      '#backFromPostponedBtn', '#backFromChecklistBtn', '#backToFormBtn',
+      '#inventoryBackBtn', '#archiveBackBtn', '#postponedBackBtn'
+    ];
+    for (const selector of screenBackButtons) {
+      const button = document.querySelector(selector);
+      if (button && visible(button)) { button.click(); return true; }
+    }
+    // 4) Dismiss keyboard/focus and native HTML select/popover state.
+    if (document.activeElement && document.activeElement !== document.body) {
+      document.activeElement.blur();
       return true;
     }
-    if (closeByButton(['.stm-modal', '[role="dialog"]', '.modal', '.overlay-modal'])) return true;
-
-    // Close dropdown menus and popovers before leaving the report.
-    const menu = document.getElementById('stmModeMenu');
-    if (isVisible(menu)) { menu.hidden = true; return true; }
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    // Consume Android Back at the module root instead of letting MainActivity
-    // finish the WebView and close STM after dispatching Escape.
+    // At module root consume Back. Do not exit the native Activity or reset module state.
     return true;
   };
 
