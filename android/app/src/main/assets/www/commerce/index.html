@@ -5803,36 +5803,71 @@
   });
 
   window.stmHandleAndroidBack = function() {
-    const isVisible = element => {
-      if (!element) return false;
-      const style = window.getComputedStyle(element);
-      return style.display !== 'none' && style.visibility !== 'hidden';
+    const visible = el => {
+      if (!el || el.hidden || el.classList.contains('hidden')) return false;
+      const s = getComputedStyle(el);
+      return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0';
     };
-    const scanner = document.getElementById('scannerModal');
-    if (isVisible(scanner)) { stopWebScanner(); return true; }
-    const signature = document.getElementById('signatureModal');
-    if (signature && signature.style.display === 'flex') {
-      const close = document.getElementById('closeSignatureModalBtn');
+    const hideSafely = el => {
+      el.hidden = false;
+      el.classList.remove('hidden');
+      el.style.display = 'none';
+      el.setAttribute('aria-hidden', 'true');
+    };
+    // 1) Close the top-most transient dialog/overlay. Prefer its real close action
+    // so cleanup (scanner/canvas/listeners) is run; fallback only changes visibility.
+    const overlaySelectors = [
+      '#scannerModal', '#signatureModal', '#lightboxModal', '#imageLightbox',
+      '#photoModal', '#materialsInputModal', '#inventoryHistoryModal',
+      '#postponedDeleteConfirmModal', '#modeSwitchModal', '#switchConfirmModal',
+      '.lightbox-modal', '.stm-modal', '[role="dialog"]', '.modal', '.overlay-modal'
+    ];
+    for (const selector of overlaySelectors) {
+      const nodes = [...document.querySelectorAll(selector)].reverse();
+      const el = nodes.find(visible);
+      if (!el) continue;
+      const close = el.querySelector(
+        '[data-close], .close, .modal-close, .close-btn, button[aria-label="Закрыть"], button[title="Закрыть"], #closeSignatureModalBtn, #modalClose'
+      );
       if (close) close.click();
-      else signature.style.display = 'none';
-      signature.classList.remove('hidden');
-      signature.hidden = false;
+      else hideSafely(el);
+      if (el.id === 'scannerModal' && typeof stopWebScanner === 'function') stopWebScanner();
+      if (el.id === 'lightboxModal' && typeof closeLightbox === 'function') closeLightbox();
       return true;
     }
-    const checklist = document.getElementById('checklistScreen');
-    if (checklist && !checklist.classList.contains('hidden')) {
-      const back = document.getElementById('goBackBtn');
-      if (back) back.click();
+    // 2) Hide open app menus, dropdowns and popovers; reset their expanded triggers.
+    const menuSelectors = [
+      '#stmModeMenu', '[role="menu"]:not([hidden])', '.dropdown-menu',
+      '.dropdown-content', '.popover', '.select-dropdown', '.autocomplete-list',
+      '.context-menu', '.action-menu'
+    ];
+    for (const selector of menuSelectors) {
+      const el = [...document.querySelectorAll(selector)].reverse().find(visible);
+      if (!el) continue;
+      el.hidden = true;
+      el.setAttribute('aria-hidden', 'true');
+      const trigger = document.querySelector(
+        '[aria-controls="' + el.id + '"][aria-expanded="true"], [aria-expanded="true"]'
+      );
+      if (trigger) trigger.setAttribute('aria-expanded', 'false');
       return true;
     }
-    const lightbox = document.getElementById('lightboxModal') || document.getElementById('imageLightbox');
-    if (isVisible(lightbox)) {
-      if (typeof closeLightbox === 'function') closeLightbox();
+    // 3) Close secondary screens using their existing navigation buttons.
+    const screenBackButtons = [
+      '#goBackBtn', '#backFromArchivesBtn', '#backFromInventoryBtn',
+      '#backFromPostponedBtn', '#backFromChecklistBtn', '#backToFormBtn',
+      '#inventoryBackBtn', '#archiveBackBtn', '#postponedBackBtn'
+    ];
+    for (const selector of screenBackButtons) {
+      const button = document.querySelector(selector);
+      if (button && visible(button)) { button.click(); return true; }
+    }
+    // 4) Dismiss keyboard/focus and native HTML select/popover state.
+    if (document.activeElement && document.activeElement !== document.body) {
+      document.activeElement.blur();
       return true;
     }
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    // Consume Android Back at the module root instead of letting MainActivity
-    // finish the WebView and close STM after dispatching Escape.
+    // At module root consume Back. Do not exit the native Activity or reset module state.
     return true;
   };
 
