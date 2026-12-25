@@ -5787,27 +5787,45 @@
     const isVisible = element => {
       if (!element) return false;
       const style = window.getComputedStyle(element);
-      return style.display !== 'none' && style.visibility !== 'hidden';
+      return style.display !== 'none' && style.visibility !== 'hidden' &&
+        style.opacity !== '0' && !element.hidden;
     };
-    const scanner = document.getElementById('scannerModal');
-    if (isVisible(scanner)) { stopWebScanner(); return true; }
-    const signature = document.getElementById('signatureModal');
-    if (isVisible(signature)) {
-      const close = document.getElementById('closeSignatureModalBtn');
-      if (close) close.click();
+    const closeByButton = selectors => {
+      for (const selector of selectors) {
+        const element = document.querySelector(selector);
+        if (isVisible(element)) {
+          const button = element.querySelector(
+            '[data-close], .close, .modal-close, .close-btn, button[aria-label="Закрыть"], button[title="Закрыть"]'
+          );
+          if (button) button.click();
+          else {
+            element.classList.add('hidden');
+            element.hidden = true;
+            element.style.display = 'none';
+          }
+          return true;
+        }
+      }
+      return false;
+    };
+
+    // Close top-most transient UI first; leave report draft intact.
+    if (closeByButton(['#scannerModal'])) { if (typeof stopWebScanner === 'function') stopWebScanner(); return true; }
+    if (closeByButton(['#signatureModal'])) return true;
+    if (closeByButton(['#lightboxModal', '#imageLightbox', '.lightbox-modal'])) {
+      if (typeof closeLightbox === 'function') closeLightbox();
       return true;
     }
-    const checklist = document.getElementById('checklistScreen');
-    if (checklist && !checklist.classList.contains('hidden')) {
+    if (closeByButton(['#checklistScreen'])) {
       const back = document.getElementById('goBackBtn');
       if (back) back.click();
       return true;
     }
-    const lightbox = document.getElementById('lightboxModal') || document.getElementById('imageLightbox');
-    if (isVisible(lightbox)) {
-      if (typeof closeLightbox === 'function') closeLightbox();
-      return true;
-    }
+    if (closeByButton(['.stm-modal', '[role="dialog"]', '.modal', '.overlay-modal'])) return true;
+
+    // Close dropdown menus and popovers before leaving the report.
+    const menu = document.getElementById('stmModeMenu');
+    if (isVisible(menu)) { menu.hidden = true; return true; }
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     return false;
   };
