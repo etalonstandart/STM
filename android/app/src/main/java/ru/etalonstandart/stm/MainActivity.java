@@ -175,7 +175,7 @@ public class MainActivity extends android.app.Activity {
                 // Never bypass certificate validation. Cancel and retry the HTTPS page instead.
                 handler.cancel();
                 if (error != null && error.getUrl() != null
-                        && error.getUrl().startsWith("https://etalonstandart.github.io/")) {
+                        && error.getUrl().startsWith("https://raw.githubusercontent.com/etalonstandart/STM/")) {
                     pageCommitted = false;
                     if (!usingLocalFallback) {
                         loadBundledFallback();
@@ -292,37 +292,61 @@ public class MainActivity extends android.app.Activity {
         }
     }
 
-    // Android всегда запускает интерфейс, встроенный в APK из ветки android-app-independent.
-    // Никакой загрузки PWA из main/GitHub Pages здесь нет.
-    private boolean usingLocalFallback = true;
+    // Android получает обновления веб-интерфейса только из своей ветки репозитория.
+    // Локальные файлы APK остаются резервом при отсутствии сети/ошибке загрузки.
+    private static final String ANDROID_BRANCH_WEB_URL =
+        "https://raw.githubusercontent.com/etalonstandart/STM/android-app-independent/index.html";
+    private boolean remotePageAttempted = false;
+    private boolean usingLocalFallback = false;
 
     private void loadMainPage(boolean bypassCache) {
         if (webView == null || isFinishing() || isDestroyed()) return;
         webView.getSettings().setCacheMode(
             bypassCache ? WebSettings.LOAD_NO_CACHE : WebSettings.LOAD_DEFAULT
         );
-        pageCommitted = false;
-        webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html");
+        if (!remotePageAttempted) {
+            remotePageAttempted = true;
+            usingLocalFallback = false;
+            webView.loadUrl(ANDROID_BRANCH_WEB_URL + "?stm_android=1");
+        } else if (usingLocalFallback) {
+            webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html");
+        } else {
+            webView.loadUrl(ANDROID_BRANCH_WEB_URL + "?stm_android=1&refresh=" + System.currentTimeMillis());
+        }
     }
 
     private void loadBundledFallback() {
-        loadMainPage(true);
+        if (webView == null || isFinishing() || isDestroyed()) return;
+        usingLocalFallback = true;
+        pageCommitted = false;
+        mainFrameRetryCount = 0;
+        webView.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
+        webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html");
     }
 
     private void scheduleMainPageRetry() {
-        if (webView == null || isFinishing() || isDestroyed()) return;
-        runOnUiThread(() -> Toast.makeText(
-            MainActivity.this,
-            "Не удалось открыть встроенный интерфейс STM. Перезапустите приложение.",
-            Toast.LENGTH_LONG
-        ).show());
+        if (mainFrameRetryCount >= MAX_MAIN_FRAME_RETRIES || webView == null) {
+            runOnUiThread(() -> Toast.makeText(
+                MainActivity.this,
+                "Не удалось загрузить STM из Android-ветки. Проверьте интернет или перезапустите приложение.",
+                Toast.LENGTH_LONG
+            ).show());
+            return;
+        }
+        final int retryIndex = mainFrameRetryCount++;
+        long delay = RETRY_DELAYS_MS[Math.min(retryIndex, RETRY_DELAYS_MS.length - 1)];
+        mainHandler.removeCallbacksAndMessages(null);
+        mainHandler.postDelayed(() -> {
+            if (webView == null || isFinishing() || isDestroyed() || pageCommitted) return;
+            loadMainPage(true);
+        }, delay);
     }
 
     private boolean handleNavigation(Uri uri) {
         if (uri == null) return true;
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
-        if ("https".equals(scheme) && "appassets.androidplatform.net".equals(host)) return false;
+        if ("https".equals(scheme) && ("appassets.androidplatform.net".equals(host) || "raw.githubusercontent.com".equals(host))) return false;
         if ("http".equals(scheme) || "https".equals(scheme) || "geo".equals(scheme)
                 || "tel".equals(scheme) || "mailto".equals(scheme)) {
             try {
