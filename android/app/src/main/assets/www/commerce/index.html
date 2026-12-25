@@ -5803,10 +5803,17 @@
   });
 
   window.stmHandleAndroidBack = function() {
+    // An element is visible only when it and every ancestor are visible.
+    // Checking the element alone caused Back buttons inside inactive screens
+    // to be clicked, leaving multiple screens stacked in the document.
     const visible = el => {
-      if (!el || el.hidden || el.classList.contains('hidden')) return false;
-      const s = getComputedStyle(el);
-      return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0';
+      if (!el || !el.isConnected) return false;
+      for (let node = el; node && node !== document; node = node.parentElement) {
+        if (node.hidden || node.classList.contains('hidden')) return false;
+        const s = getComputedStyle(node);
+        if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') return false;
+      }
+      return true;
     };
     const hideSafely = el => {
       el.hidden = false;
