@@ -374,7 +374,26 @@
     touch-action:manipulation;
     cursor:pointer;
   }
-  .stm-title-trigger:active { opacity:.72; }
+  .stm-title-trigger {
+    -webkit-tap-highlight-color: transparent;
+    transform: translateZ(0) scale(1);
+    transform-origin: center;
+    transition: transform 135ms cubic-bezier(.2,.75,.25,1), opacity 110ms ease, filter 135ms ease;
+    will-change: transform;
+  }
+  .stm-title-trigger:hover { filter: brightness(.97); }
+  .stm-title-trigger:active {
+    transform: translateZ(0) scale(.965);
+    opacity: .88;
+    transition-duration: 65ms;
+  }
+  .stm-title-trigger:focus-visible {
+    outline: 2px solid var(--stm-border);
+    outline-offset: 3px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stm-title-trigger { transition: none; }
+  }
   #stmModeMenu {
     position:absolute;
     top:calc(100% + 7px);
@@ -5272,18 +5291,27 @@
     }
   });
 
+  // Keep the form's scroll position when temporarily opening a secondary section.
+  let stmReturnScrollY = 0;
+  const stmRestoreReturnScroll = () => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => window.scrollTo({ top: stmReturnScrollY, left: 0, behavior: 'instant' }));
+    });
+  };
+
   document.getElementById('openInventoryBtn').addEventListener('click', () => {
+    stmReturnScrollY = window.scrollY || document.documentElement.scrollTop || 0;
     formScreen.classList.add('hidden');
     document.getElementById('inventoryScreen').classList.remove('hidden');
     loadMyInventoryOperations();
-    setTimeout(scrollToTop, 50);
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   });
 
   document.getElementById('backFromInventoryBtn').addEventListener('click', () => {
     detachInventoryOperationsListener();
     document.getElementById('inventoryScreen').classList.add('hidden');
     formScreen.classList.remove('hidden');
-    setTimeout(scrollToTop, 50);
+    stmRestoreReturnScroll();
   });
 
   document.getElementById('resetAllMaterialsBtn').addEventListener('click', () => {
@@ -5343,8 +5371,22 @@
   document.getElementById('transferMaterialsBtn').addEventListener('click', () => openMaterialsInputModal('transfer_out'));
   document.getElementById('returnMaterialsBtn').addEventListener('click', () => openMaterialsInputModal('return'));
 
-  document.getElementById('openArchivesBtn').addEventListener('click', () => { formScreen.classList.add('hidden'); archiveScreen.classList.remove('hidden'); loadArchives(); setTimeout(scrollToTop, 50); });
-  document.getElementById('backFromArchivesBtn').addEventListener('click', () => { archiveScreen.classList.add('hidden'); formScreen.classList.remove('hidden'); isMultiSelectMode = false; selectedArchives.clear(); multiActionBar.classList.add('hidden'); archiveListContainer.style.paddingBottom = "0px"; setTimeout(scrollToTop, 50); });
+  document.getElementById('openArchivesBtn').addEventListener('click', () => {
+    stmReturnScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+    formScreen.classList.add('hidden');
+    archiveScreen.classList.remove('hidden');
+    loadArchives();
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  });
+  document.getElementById('backFromArchivesBtn').addEventListener('click', () => {
+    archiveScreen.classList.add('hidden');
+    formScreen.classList.remove('hidden');
+    isMultiSelectMode = false;
+    selectedArchives.clear();
+    multiActionBar.classList.add('hidden');
+    archiveListContainer.style.paddingBottom = "0px";
+    stmRestoreReturnScroll();
+  });
 
   document.getElementById('exportAllArchivesBtn').addEventListener('click', () => {
     if (savedArchives.length === 0) { showToast('Нет архивов для экспорта.'); return; }
